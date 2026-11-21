@@ -10,7 +10,10 @@ Ekinvya; parsel kayıtları, Sentinel‑2 tarla analizleri, tarımsal hesaplar v
 - `app.js` — arayüz, bulut kayıtları, GPS, Open-Meteo ve Windy bağlantıları
 - `farm-costs.js` — parsel bazlı gider kayıtları, kategori dağılımı ve kârlılık tahmini
 - `field-map.js` — haritada parsel sınırı çizimi ve alan hesabı
-- `api/ndvi.js` — kullanıcı oturumunu doğrulayıp Copernicus Sentinel Hub’dan Sentinel‑2 L2A NDVI istatistiklerini alan Vercel Function
+- `parcel-detail.js` — parsel detayları, Open-Meteo saha tahmini, gerçek Sentinel-2 gözlem geçmişi ve parsele özel AI
+- `api/ndvi.js` — kullanıcı oturumunu doğrulayıp Sentinel Hub Statistical API’den NDVI/NDWI/NDRE/SAVI/BSI dönem istatistikleri ve NDVI histogramı alan Vercel Function
+- `api/satellite-map.js` — seçili gerçek gözlem dönemi için Sentinel-2 indeks rasteri üreten, oturum korumalı Vercel Function
+- `api/ai-assistant.js` — kullanıcı oturumunu doğrulayıp Gemini generateContent API üzerinden AI yanıtı üreten Vercel Function
 - `auth.js` ve `supabase-config.js` — e-posta üyeliği, giriş, doğrulama, şifre sıfırlama ve oturum yönetimi
 - `cloud-storage.js` — parsel, maliyet, sezon ve hesap kayıtlarını kullanıcı hesabına göre Supabase ile eşitler
 - `supabase/migrations/202611200001_ekinvya_user_data.sql` — kişisel bulut tablosu ve kullanıcı başına satır güvenliği (RLS)
@@ -55,19 +58,27 @@ Hesaplar Supabase Auth tarafından; uygulama kayıtları ise tek bir JSONB satı
 
 Kaynak depo `serdarelgl/ekinvya`, üretim dalı `main`'dir. Depo Vercel projesine bağlıysa `main` dalına gönderilen commit otomatik üretim dağıtımı başlatır. Uygulama kökteki `index.html` üzerinden statik olarak sunulur; özel build komutu gerekmez. `ekinvya_v4_Tarla_Sezon_Islem_Karlilik.html` yerel yedektir ve `.gitignore` ile dışarıda bırakılır.
 
-## Sentinel‑2 parsel ve NDVI
+## Parsel envanteri ve Sentinel‑2
 
-Parsellerim ekranında Leaflet haritası üzerinde poligon çizilebilir ve sınır GeoJSON olarak parsel kaydına eklenir. Çizimden hesaplanan yaklaşık alan dekara çevrilir. Mevcut tarla sınırları da düzenlenebilir. Harita altlığı OpenStreetMap’tir; analiz verisi ise Copernicus Data Space üzerinden Sentinel‑2 L2A’dır. Mapbox veya Mapbox tokenı gerekmez.
+Parsellerim ekranında parsel araması, ürün filtresi, aktif sezon filtresi, SVG sınır önizlemesi ve alan özeti bulunur. Harita modalı Leaflet kullanır; Esri World Imagery varsayılan katmandır ve OpenStreetMap katman kontrolünde ayrıca seçilebilir. Poligon çizimi yaklaşık alanı hesaplar; kullanıcı GPS/köşe noktası, KML veya GeoJSON da kullanabilir. Parsel kaydı ürün, toprak tipi, kuru/sulu tarım, ekim tarihi ve GeoJSON sınırıyla mevcut kullanıcı JSONB kaydına eklenir.
 
-NDVI analizi, seçilen parsel geometrisi ve tarih aralığı için Sentinel Hub Statistical API’ye gönderilir. Kırmızı B04 ve yakın kızılötesi B08 bantlarından `(B08 - B04) / (B08 + B04)` hesaplanır; SCL sınıflandırmasındaki bulut, gölge, sirüs, kar ve geçersiz pikseller dışarıda bırakılır. Sonuçlar 10 günlük dönem ortalaması, minimum/maksimum ve geçerli piksel sayısı olarak gösterilir. Bulut ve uydu geçiş sıklığı nedeniyle her dönemde gözlem olmayabilir. NDVI tek başına verim veya hastalık teşhisi değildir.
+Parsel detayında koordinat merkezine göre gerçek Open-Meteo anlık ve beş günlük tahmin gösterilir. “İlaçlamaya uygun” rozeti yalnızca kısa vadeli rüzgâr ve yağış olasılığı için ön değerlendirmedir; ilaçlama kararı veya ruhsat etiketinin yerini tutmaz.
+
+Son altı ayın Sentinel Hub Statistical API ölçümleri 10 günlük dönemler halinde istenir. B04/B08 NDVI, B03/B08 NDWI ve B04/B08 SAVI 10 m bantlarını; B8A/B05 NDRE ve B11 içeren BSI hesapları 20 m yerel bantlarını kullanır ve istek 10 m gridde örneklenir. SCL bulut, gölge, sirüs, kar ve geçersiz pikselleri dışarıda bırakır. NDVI histogramı piksel dağılımını hesaplar; geçmiş satırına tıklandığında seçilen dönemin ölçümü ve o dönem için gerçek Process API rasteri gösterilir. Bulutsuz geçiş yoksa tahminî/sentetik seri üretilmez. Spektral indeks tek başına verim, hastalık veya besin noksanlığı teşhisi değildir.
 
 Canlı NDVI sorgularını etkinleştirmek için:
 
 1. [Copernicus Data Space](https://dataspace.copernicus.eu/) hesabında Dashboard → User Settings → OAuth clients bölümünden bir OAuth client oluştur. Client ID ve secret değerlerini güvenli bir yerde sakla.
 2. Vercel → Ekinvya projesi → Settings → Environment Variables bölümünde şu değişkenleri Production (ve istersen Preview) için tanımla: `COPERNICUS_CLIENT_ID`, `COPERNICUS_CLIENT_SECRET`, `EKINVYA_SUPABASE_URL`, `EKINVYA_SUPABASE_PUBLISHABLE_KEY`. Son iki değer, `supabase-config.js` içindeki URL ve publishable key ile aynıdır. Secret değerlerini GitHub’a veya tarayıcı koduna ekleme.
-3. Vercel’de yeni deployment başlat. API yalnızca geçerli Supabase oturumuyla çağrılır; parsel geometrisi ve NDVI sorgu geçmişi hesabın kullanıcı verisi satırında saklanır.
+3. Vercel’de yeni deployment başlat. API yalnızca geçerli Supabase oturumuyla çağrılır; parsel geometrisi ve uydu sorgu geçmişi hesabın kullanıcı verisi satırında saklanır.
 
-Bu OAuth istemcisi henüz Vercel ortam değişkenlerinde tanımlı değilse NDVI düğmesi doğru biçimde yapılandırma mesajı verir; canlı uydu analizi credential kurulana kadar çalışmaz.
+Bu OAuth istemcisi henüz Vercel ortam değişkenlerinde tanımlı değilse uydu analizi doğru yapılandırma mesajı verir; canlı uydu analizi credential kurulana kadar çalışmaz.
+
+## AI Asistan
+
+AI Asistan, oturum açmış kullanıcının mesajını Vercel sunucu işlevinden Gemini API'ye gönderir. Model `gemini-3.8-flash` olarak sabitlenmiştir ve mevcut Google AI Studio ücretsiz katman kotasına göre çağrılır; kota sınırlıdır ve ücretsiz katman içeriği Google ürünlerini geliştirmek için kullanılabilir. Google AI Studio'da API anahtarı oluşturup Vercel → Ekinvya projesi → Settings → Environment Variables bölümünde `GEMINI_API_KEY` adıyla Production (ve istersen Preview) ortamına ekle, ardından yeni deployment başlat. API anahtarını tarayıcı koduna, localStorage'a, GitHub'a veya sohbet mesajlarına koyma. Yerelde geliştirme için `GEMINI_API_KEY` sunucu sürecine ortam değişkeni olarak verilir. `gemini-2.5-flash` 1 Aralık 2026'da kullanımdan kalkacağı için güncel ücretsiz model kullanılır.
+
+İstekler geçerli Supabase kullanıcı oturumu gerektirir; her sunucu sürecinde kullanıcı başına dakikada 10 mesajlık en iyi gayret sınırı uygulanır. Ekinvya sohbet geçmişini bulut hesabına kaydetmez. “Parsel bağlamımı paylaş” seçeneği başlangıçta kapalıdır. Açıldığında en fazla 8 parselin özet alanları, gerçek son NDVI gözlemleri, sezon sonuçları ve yakın dönem gider/işlem kayıtları mesajla birlikte Google'a gider; parsel sınır geometrisi ve hesap kimliği gönderilmez. Fotoğraf eklendiğinde küçültülmüş JPEG kopyası Gemini'ye iletilir. Ücretsiz API katmanında mesaj, fotoğraf, bağlam ve model yanıtları Google ürün geliştirmesinde kullanılabilir; hassas/kişisel bilgi veya resmi belge paylaşma. Asistan canlı web/hava verisine bağlı değildir; ilaç dozu/karışımı önermez ve NDVI'yi tek başına teşhis saymaz.
 
 ## Veri, konum ve servis sınırları
 

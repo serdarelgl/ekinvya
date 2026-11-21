@@ -3,6 +3,8 @@ import { readFile } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import ndviHandler from "../api/ndvi.js";
+import assistantHandler from "../api/ai-assistant.js";
+import satelliteMapHandler from "../api/satellite-map.js";
 
 const projectRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const port = Number(process.env.PORT || 4173);
@@ -18,6 +20,61 @@ const mimeTypes = {
 
 createServer(async (request, response) => {
   const pathname = new URL(request.url, "http://localhost").pathname;
+  if (pathname === "/api/ai-assistant") {
+    if (request.method !== "POST") {
+      response.writeHead(405, { Allow: "POST", "Content-Type": "application/json; charset=utf-8" }).end(JSON.stringify({ error: "Yalnızca POST isteği kabul edilir." }));
+      return;
+    }
+    try {
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of request) {
+        size += chunk.length;
+        if (size > 2_000_000) {
+          response.writeHead(413, { "Content-Type": "application/json; charset=utf-8" }).end(JSON.stringify({ error: "AI isteği çok büyük." }));
+          return;
+        }
+        chunks.push(chunk);
+      }
+      request.body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
+      const adapter = {
+        setHeader: response.setHeader.bind(response),
+        status(code) { response.statusCode = code; return this; },
+        json(payload) { response.setHeader("Content-Type", "application/json; charset=utf-8"); response.end(JSON.stringify(payload)); }
+      };
+      await assistantHandler(request, adapter);
+    } catch {
+      if (!response.headersSent) response.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
+      if (!response.writableEnded) response.end(JSON.stringify({ error: "AI isteği okunamadı." }));
+    }
+    return;
+  }
+
+  if (pathname === "/api/satellite-map") {
+    if (request.method !== "POST") {
+      response.writeHead(405, { Allow: "POST", "Content-Type": "application/json; charset=utf-8" }).end(JSON.stringify({ error: "Yalnızca POST isteği kabul edilir." }));
+      return;
+    }
+    try {
+      let raw = "";
+      for await (const chunk of request) {
+        raw += chunk;
+        if (raw.length > 1_000_000) throw new Error("Uydu haritası isteği çok büyük.");
+      }
+      request.body = JSON.parse(raw || "{}");
+      const adapter = {
+        setHeader: response.setHeader.bind(response),
+        status(code) { response.statusCode = code; return this; },
+        json(payload) { response.setHeader("Content-Type", "application/json; charset=utf-8"); response.end(JSON.stringify(payload)); }
+      };
+      await satelliteMapHandler(request, adapter);
+    } catch {
+      if (!response.headersSent) response.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
+      response.end(JSON.stringify({ error: "Uydu haritası isteği okunamadı." }));
+    }
+    return;
+  }
+
   if (pathname === "/api/ndvi") {
     if (request.method !== "POST") {
       response.writeHead(405, { Allow: "POST", "Content-Type": "application/json; charset=utf-8" }).end(JSON.stringify({ error: "Yalnızca POST isteği kabul edilir." }));

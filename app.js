@@ -12,6 +12,7 @@ const $=id=>document.getElementById(id);
 const num=v=>{const n=parseFloat(String(v??"").replace(",", "."));return Number.isFinite(n)?n:0};
 const fmt=v=>Number((Number(v)||0).toFixed(2)).toLocaleString("tr-TR",{maximumFractionDigits:2});
 let fertId=0;
+let selectedParcelId=null;
 function addFert(preset=5,qty=100){
  const id=++fertId, el=document.createElement("div");el.className="fertrow";el.dataset.id=id;
  el.innerHTML=`<div class="fertname"><label>Gübre cinsi</label><select class="preset">${PRESETS.map((p,i)=>`<option value="${i}">${p.name}</option>`).join("")}</select></div>
@@ -64,8 +65,8 @@ function showView(view){
  if((document.body.classList.contains("auth-pending")||document.body.classList.contains("auth-locked"))&&view!=="profile")return;
  document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id==="view-"+view));
  document.querySelectorAll("[data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===view));
- const labels={dashboard:"Ana Sayfa",weather:"Hava Durumu",ai:"AI Asistan",profile:"Profil",npk:"NPK Hesap Makinesi",fields:"Parsellerim",ndvi:"Sentinel‑2 NDVI",season:"Sezon Takibi",soil:"Toprak Analizleri",costs:"Maliyet Tablosu",farmers:"Çiftçi CRM",reports:"Raporlar"};
- $("crumbTitle").textContent=labels[view]||"Genel Bakış";window.scrollTo({top:0,behavior:"smooth"});if(view==="fields")window.ekinvyaFieldMap?.refreshSelect();if(view==="reports")renderSaves();if(view==="weather"&&window.ekinvyaWeatherPosition)updateWindyFrames(window.ekinvyaWeatherPosition);if(view==="costs"){renderCost();window.ekinvyaRenderFarmCosts?.()}if(view==="season"){curField=null;renderSeason()}
+  const labels={dashboard:"Ana Sayfa",weather:"Hava Durumu",ai:"AI Asistan",profile:"Profil",npk:"NPK Hesap Makinesi",fields:"Parsellerim",parcelDetail:"Parsel Detayı",ndvi:"Sentinel‑2 NDVI",season:"Sezon Takibi",soil:"Toprak Analizleri",costs:"Maliyet Tablosu",farmers:"Çiftçi CRM",reports:"Raporlar"};
+ $("crumbTitle").textContent=labels[view]||"Genel Bakış";window.scrollTo({top:0,behavior:"smooth"});if(view==="fields")window.ekinvyaFieldMap?.refreshSelect();if(view==="parcelDetail"){window.ekinvyaRenderParcelDetail?.();window.setTimeout(()=>{const field=window.ekinvyaGetFields?.().find(item=>String(item.id)===String(window.ekinvyaSelectedParcelId));window.ekinvyaFieldMap?.renderDetailMap?.("parcelDetailMap",field);window.ekinvyaFieldMap?.renderDetailMap?.("parcelIndexMap",field);if(field)window.ekinvyaLoadParcelWeather?.(field)},80)}if(view==="reports")renderSaves();if(view==="weather"&&window.ekinvyaWeatherPosition)updateWindyFrames(window.ekinvyaWeatherPosition);if(view==="costs"){renderCost();window.ekinvyaRenderFarmCosts?.()}if(view==="season"){curField=null;renderSeason()}
 }
 document.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.view)));
  const weatherStatusHome=$("weatherStatusHome"),weatherStatusPage=$("weatherStatusPage");
@@ -96,6 +97,7 @@ const FIELD_KEY="tarla360_fields_v1";
 function getFields(){try{return JSON.parse(localStorage.getItem(FIELD_KEY)||"[]")}catch(e){return []}}
 window.ekinvyaGetFields=getFields;
 function setFields(a){try{localStorage.setItem(FIELD_KEY,JSON.stringify(a));window.ekinvyaCloud?.queueSave();return true}catch(e){toast("Tarla kaydı yapılamadı. Tarayıcı depolamasını kontrol et.");return false}}
+window.ekinvyaSetFields=setFields;
 function fieldPreview(geometry){
  const polygons=geometry?.type==="Polygon"?[geometry.coordinates]:geometry?.type==="MultiPolygon"?geometry.coordinates:[];
  const points=polygons.flatMap(p=>Array.isArray(p?.[0])?p[0]:[]).filter(point=>Array.isArray(point)&&Number.isFinite(Number(point[0]))&&Number.isFinite(Number(point[1])));
@@ -104,23 +106,26 @@ function fieldPreview(geometry){
  const paths=polygons.map(p=>{const ring=p?.[0];if(!Array.isArray(ring)||ring.length<3)return "";return ring.map((point,index)=>`${index?"L":"M"}${12+(Number(point[0])-minX)/dx*176} ${88-(Number(point[1])-minY)/dy*68}`).join(" ")+" Z"}).filter(Boolean).join(" ");
  return `<svg class="field-map-preview" viewBox="0 0 200 100" role="img" aria-label="Kayıtlı parsel sınırı"><path d="${paths}" fill="#87b96866" stroke="#d9efaa" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
 }
+function fieldIsActive(field){
+ const year=new Date().getFullYear(),season=String(field?.season||"");
+ return season===String(year)||season===`${year}/${year+1}`||season===`${year}-${year+1}`||field?.status==="active";
+}
 function renderFields(){
  const fields=getFields();
  $("statFields").textContent=fields.length;
  $("statArea").innerHTML=`${fmt(fields.reduce((s,f)=>s+num(f.area),0))} <small>da</small>`;
  $("fieldCountTag").textContent=fields.length;
- $("fieldCountStatus").textContent=`${fields.filter(field=>Boolean(field.crop)).length} ürünlü · ${fields.filter(field=>!field.crop).length} plan bekliyor`;
+ $("fieldCountStatus").textContent=`${fields.filter(fieldIsActive).length} aktif sezon · ${fields.filter(field=>!field.crop).length} ürün bekliyor`;
  $("sidebarParcelBadge").textContent=fields.length;
  $("fieldAreaTotal").textContent=`${fmt(fields.reduce((sum,field)=>sum+num(field.area),0))} da`;
  $("fieldHectareTotal").textContent=`${fmt(fields.reduce((sum,field)=>sum+num(field.area),0)/10,1)} ha toplam`;
  $("fieldBoundaryCount").textContent=`${fields.filter(field=>field.geometry).length} / ${fields.length}`;
  const query=$("fieldSearchInput").value.trim().toLocaleLowerCase("tr-TR"),crop=$("fieldCropFilter").value,season=$("fieldSeasonFilter").value;
- const seasonValues=[...new Set(fields.map(field=>field.season).filter(Boolean))].sort((a,b)=>String(b).localeCompare(String(a),"tr-TR")),seasonFilter=$("fieldSeasonFilter"),oldSeason=seasonFilter.value;
- seasonFilter.innerHTML='<option value="ALL">Tüm sezonlar</option>'+seasonValues.map(value=>`<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join("");seasonFilter.value=seasonValues.includes(oldSeason)?oldSeason:"ALL";
- const focusSeason=seasonValues.includes(season)?season:seasonValues[0];$("fieldSeasonChip").textContent=focusSeason?`${focusSeason} · ${fields.filter(field=>field.season===focusSeason).length} parsel`:`${fields.length} kayıtlı parsel`;
+ const seasonFilter=$("fieldSeasonFilter"),oldSeason=seasonFilter.value;seasonFilter.innerHTML='<option value="ALL">Tüm parseller</option><option value="ACTIVE">Aktif sezonlar</option>';seasonFilter.value=["ALL","ACTIVE"].includes(oldSeason)?oldSeason:"ALL";
+ $("fieldSeasonChip").textContent=`${fields.filter(fieldIsActive).length} aktif sezon · ${fields.filter(field=>field.geometry).length} uydu sınırı`;
  const visible=fields.filter(field=>{
    const matchesCrop=crop==="ALL"||field.crop===crop;
-   const matchesSeason=seasonFilter.value==="ALL"||field.season===seasonFilter.value;
+   const matchesSeason=seasonFilter.value==="ALL"||fieldIsActive(field);
    const searchable=[field.name,field.location,field.crop,field.ada,field.parsel,field.season].filter(Boolean).join(" ").toLocaleLowerCase("tr-TR");
    return matchesCrop&&matchesSeason&&(!query||searchable.includes(query));
  });
@@ -128,7 +133,8 @@ function renderFields(){
    const latest=field.ndviHistory?.[0],observations=latest?.observations||[],ndvi=observations.length?Number(observations[observations.length-1].mean):null;
    const cropIcon={"Buğday":"🌾","Arpa":"🌿","Kanola":"🌼","Ayçiçeği":"🌻","Mısır":"🌽"}[field.crop]||"🌱";
    const fieldId=escapeHtml(field.id),location=field.location?escapeHtml(field.location):"Konum eklenmedi",parcelRef=field.ada||field.parsel?`Ada ${escapeHtml(field.ada||"—")} · Parsel ${escapeHtml(field.parsel||"—")}`:"Ada / parsel bilgisi yok";
-   return `<article class="field-card"><div class="field-card-body"><div class="field-card-head"><button class="field-card-map" type="button" data-field-action="focus" data-field-id="${fieldId}" aria-label="${escapeHtml(field.name)} sınırını haritada göster">${fieldPreview(field.geometry)}</button><div class="field-card-titlewrap"><button class="field-card-title" type="button" data-field-action="detail" data-field-id="${fieldId}">${escapeHtml(field.name)}</button><small>${location}</small><div class="field-card-badges"><span class="field-state-pill ${field.crop?"is-active":"is-pending"}">${field.crop?"Ürün kayıtlı":"Ürün seçilmedi"}</span><span class="field-state-pill ${field.geometry?"is-ready":"is-pending"}">${field.geometry?"Sınır kayıtlı":"Sınır bekliyor"}</span></div></div><span class="field-card-chevron" aria-hidden="true">›</span></div><div class="field-card-facts"><div><span>ÜRETİM ALANI</span><strong>${fmt(field.area)} da</strong><small>${fmt(num(field.area)/10,2)} ha</small></div><div><span>EKİLİ ÜRÜN</span><strong>${cropIcon} ${escapeHtml(field.crop||"Ürün seçilmedi")}</strong><small>${ndvi!==null&&Number.isFinite(ndvi)?`Gerçek son NDVI: ${ndvi.toFixed(3)}`:"NDVI analizi yapılmadı"}</small></div></div><div class="field-card-meta"><span>⌖ ${location}</span><span>${parcelRef}</span><span>${field.season?`Sezon: ${escapeHtml(field.season)}`:"Sezon belirtilmedi"}</span></div>${field.notes?`<p class="field-card-note">${escapeHtml(field.notes)}</p>`:""}<div class="field-card-actions">${field.geometry?`<button class="secondary" type="button" data-field-action="ndvi" data-field-id="${fieldId}">NDVI analizi</button>`:`<button class="secondary" type="button" data-field-action="draw" data-field-id="${fieldId}">Sınır ekle</button>`}<button class="secondary" type="button" data-field-action="detail" data-field-id="${fieldId}">Parsel detayları</button><button class="secondary" type="button" data-field-action="cost" data-field-id="${fieldId}">Gider ekle</button><button class="secondary" type="button" data-field-action="npk" data-field-id="${fieldId}">NPK</button><button class="field-delete" type="button" data-field-action="delete" data-field-id="${fieldId}" aria-label="${escapeHtml(field.name)} tarlasını sil">Sil</button></div></div></article>`;
+   const planting=field.plantingDate?new Date(`${field.plantingDate}T12:00:00`).toLocaleDateString("tr-TR"):"Ekim tarihi yok";
+   return `<article class="field-card"><div class="field-card-body"><div class="field-card-head"><button class="field-card-map" type="button" data-field-action="focus" data-field-id="${fieldId}" aria-label="${escapeHtml(field.name)} sınırını haritada göster">${fieldPreview(field.geometry)}</button><div class="field-card-titlewrap"><button class="field-card-title" type="button" data-field-action="detail" data-field-id="${fieldId}">${escapeHtml(field.name)}</button><small>${location}</small><div class="field-card-badges"><span class="field-state-pill ${fieldIsActive(field)?"is-active":"is-pending"}">${fieldIsActive(field)?"Aktif sezon":"Sezon arşivi"}</span><span class="field-state-pill ${field.geometry?"is-ready":"is-pending"}">${field.geometry?"Uydu hazır":"Sınır bekliyor"}</span></div></div><span class="field-card-chevron" aria-hidden="true">›</span></div><div class="field-card-facts"><div><span>ÜRETİM ALANI</span><strong>${fmt(field.area)} da</strong><small>${fmt(num(field.area)/10,2)} ha</small></div><div><span>EKİLİ ÜRÜN</span><strong>${cropIcon} ${escapeHtml(field.crop||"Ürün seçilmedi")}</strong><small>${ndvi!==null&&Number.isFinite(ndvi)?`Gerçek son NDVI: ${ndvi.toFixed(3)}`:"NDVI analizi yapılmadı"}</small></div></div><div class="field-card-meta"><span>⌖ ${location}</span><span>${parcelRef}</span><span>Toprak: ${escapeHtml(field.soilType||"Belirtilmedi")}</span><span>${escapeHtml(field.farmingType||"Tarım türü belirtilmedi")}</span><span>${planting}</span><span>${field.season?`Sezon: ${escapeHtml(field.season)}`:"Sezon belirtilmedi"}</span></div>${field.notes?`<p class="field-card-note">${escapeHtml(field.notes)}</p>`:""}<div class="field-card-actions">${field.geometry?`<button class="secondary" type="button" data-field-action="ndvi" data-field-id="${fieldId}">NDVI analizi</button>`:`<button class="secondary" type="button" data-field-action="draw" data-field-id="${fieldId}">Sınır ekle</button>`}<button class="secondary" type="button" data-field-action="detail" data-field-id="${fieldId}">Parsel detayları</button><button class="secondary" type="button" data-field-action="cost" data-field-id="${fieldId}">Gider ekle</button><button class="secondary" type="button" data-field-action="npk" data-field-id="${fieldId}">NPK</button><button class="field-delete" type="button" data-field-action="delete" data-field-id="${fieldId}" aria-label="${escapeHtml(field.name)} tarlasını sil">Sil</button></div></div></article>`;
  };
  $("dashboardFields").innerHTML=fields.length?fields.slice(0,4).map(field=>`<div class="quickitem"><div class="quickicon" aria-hidden="true">${{"Buğday":"🌾","Arpa":"🌿","Kanola":"🌼","Ayçiçeği":"🌻","Mısır":"🌽"}[field.crop]||"🌱"}</div><div class="field-summary"><button class="field-focus" type="button" data-dashboard-field="${escapeHtml(field.id)}">${escapeHtml(field.name)} · ${fmt(field.area)} da</button><small>${[field.crop,field.location].filter(Boolean).map(escapeHtml).join(" · ")||"Ürün ve konum bilgisi eklenmemiş"}${field.geometry?" · Sınır kayıtlı":""}</small></div></div>`).join(""):`<div class="quickitem"><div class="quickicon">▧</div><div><strong>Henüz tarla eklenmedi</strong><small>“Tarla ekle” ile ilk parselini kaydet.</small></div></div>`;
  $("fieldsList").innerHTML=visible.length?visible.map(card).join(""):fields.length?`<div class="field-empty"><strong>Aramana uygun parsel yok</strong><span>Arama metnini veya ürün filtresini değiştirebilirsin.</span></div>`:`<div class="field-empty"><span class="field-empty-icon" aria-hidden="true">▧</span><strong>Henüz parsel eklenmemiş</strong><span>İlk tarlanı kaydettiğinde uydu sınırlarını ve analizlerini burada takip edebilirsin.</span><button class="primary" type="button" onclick="openFieldDialog()">＋ İlk parselini ekle</button></div>`;
@@ -136,24 +142,27 @@ function renderFields(){
 $("fieldSearchInput").addEventListener("input",renderFields);
 $("fieldCropFilter").addEventListener("change",renderFields);
 $("fieldSeasonFilter").addEventListener("change",renderFields);
-let fieldDialogOpener=null;
-function openFieldDialog(fieldId="new"){
- const dialog=$("fieldDialog"),selector=$("boundaryFieldSelect"),form=$("fieldForm"),isNew=String(fieldId)==="new";
+let fieldDialogOpener=null,fieldDialogEditId=null;
+function openFieldDialog(fieldId="new",editDetails=false){
+ const dialog=$("fieldDialog"),selector=$("boundaryFieldSelect"),form=$("fieldForm"),isNew=String(fieldId)==="new",field=getFields().find(row=>String(row.id)===String(fieldId));
+ fieldDialogEditId=!isNew&&editDetails?String(fieldId):null;
  fieldDialogOpener=document.activeElement;
  dialog.hidden=false;document.body.classList.add("field-dialog-open");
  if(isNew){form.reset();window.ekinvyaFieldMap?.clearDraft();$("fieldDialogTitle").textContent="Yeni parsel ekle"}
+ else if(field&&editDetails){$("fieldName").value=field.name||"";$("fieldArea").value=field.area??"";$("fieldAda").value=field.ada||"";$("fieldParsel").value=field.parsel||"";$("fieldCrop").value=field.crop||"";$("fieldLocation").value=field.location||"";$("fieldSoilType").value=field.soilType||"";$("fieldFarmingType").value=field.farmingType||"";$("fieldPlantingDate").value=field.plantingDate||"";$("fieldSeason").value=field.season||"2026/2027";$("fieldNotes").value=field.notes||"";$("fieldDialogTitle").textContent=`${field.name} · parsel bilgileri`}
  window.ekinvyaFieldMap?.init();window.ekinvyaFieldMap?.refreshSelect();
  if(selector)selector.value=isNew?"new":String(fieldId);
  window.ekinvyaFieldMap?.selectField(isNew?"new":String(fieldId));
- $("fieldFormPanel").hidden=!isNew;
- if(!isNew){const field=getFields().find(row=>String(row.id)===String(fieldId));$("fieldDialogTitle").textContent=field?`${field.name} · sınır düzenleme`:"Parsel sınırını düzenle";$("boundaryStatus").textContent=field?.geometry?`${field.name} sınırı açık. Düzenlemeler bulut kaydına aktarılır.`:`${field?.name||"Parsel"} için sınırı haritada çiz.`}
- window.setTimeout(()=>{window.ekinvyaFieldMap?.resize();(isNew?$("fieldName"):$("closeFieldDialog")).focus()},90);
+ $("fieldFormPanel").hidden=!isNew&&!editDetails;
+ if(!isNew&&!editDetails){$("fieldDialogTitle").textContent=field?`${field.name} · sınır düzenleme`:"Parsel sınırını düzenle";$("boundaryStatus").textContent=field?.geometry?`${field.name} sınırı açık. Düzenlemeler bulut kaydına aktarılır.`:`${field?.name||"Parsel"} için sınırı haritada çiz.`}
+ $("saveFieldButton").textContent=isNew?"＋ Tarlayı kaydet":"Değişiklikleri kaydet";
+ window.setTimeout(()=>{window.ekinvyaFieldMap?.resize();(isNew||editDetails?$("fieldName"):$("closeFieldDialog")).focus()},90);
 }
 window.openFieldDialog=openFieldDialog;
 function closeFieldDialog(){
  window.ekinvyaFieldMap?.stopCapture?.();
  $("fieldDialog").hidden=true;document.body.classList.remove("field-dialog-open");
- if(fieldDialogOpener?.isConnected)fieldDialogOpener.focus();fieldDialogOpener=null;
+ if(fieldDialogOpener?.isConnected)fieldDialogOpener.focus();fieldDialogOpener=null;fieldDialogEditId=null;
 }
 $("openFieldDialog").addEventListener("click",()=>openFieldDialog());
 $("closeFieldDialog").addEventListener("click",closeFieldDialog);
@@ -167,22 +176,24 @@ $("fieldDialog").querySelector(".field-dialog").addEventListener("keydown",event
  else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus()}
 });
 $("boundaryFieldSelect").addEventListener("change",()=>{
- const isNew=$("boundaryFieldSelect").value==="new";$("fieldFormPanel").hidden=!isNew;
+ const isNew=$("boundaryFieldSelect").value==="new";$("fieldFormPanel").hidden=!isNew;fieldDialogEditId=null;$("saveFieldButton").textContent=isNew?"＋ Tarlayı kaydet":"Değişiklikleri kaydet";
  const field=getFields().find(row=>String(row.id)===$("boundaryFieldSelect").value);
  $("fieldDialogTitle").textContent=isNew?"Yeni parsel ekle":`${field?.name||"Parsel"} · sınır düzenleme`;
 });
-$("fieldForm").addEventListener("reset",()=>window.setTimeout(()=>window.ekinvyaFieldMap?.clearDraft(),0));
+$("fieldForm").addEventListener("reset",()=>window.setTimeout(()=>{if(!fieldDialogEditId)window.ekinvyaFieldMap?.clearDraft()},0));
 $("fieldsList").addEventListener("click",event=>{
  const button=event.target.closest("[data-field-action]");if(!button)return;
  const id=button.dataset.fieldId,action=button.dataset.fieldAction;
- if(action==="focus")focusField(id);else if(action==="detail"){openField(Number(id));showView("season")}else if(action==="draw")drawFieldBoundary(id);else if(action==="ndvi")showNdvi(id);else if(action==="npk")useFieldForNpk(id);else if(action==="cost")window.ekinvyaOpenFarmCostDialog?.(id);else if(action==="delete")deleteField(id);
+ if(action==="focus")focusField(id);else if(action==="detail")window.openParcelDetail?.(id);else if(action==="draw")drawFieldBoundary(id);else if(action==="ndvi")showNdvi(id);else if(action==="npk")useFieldForNpk(id);else if(action==="cost")window.ekinvyaOpenFarmCostDialog?.(id);else if(action==="delete")deleteField(id);
 });
 $("dashboardFields").addEventListener("click",event=>{const button=event.target.closest("[data-dashboard-field]");if(button)focusField(button.dataset.dashboardField)});
 $("fieldForm").addEventListener("submit",async e=>{
  e.preventDefault();
  const name=$("fieldName").value.trim(),area=num($("fieldArea").value);
  if(!name||area<=0){toast("Tarla adı ve geçerli alan zorunludur.");return}
- const boundary=window.ekinvyaFieldMap?.getDraftGeometry()||null;const previous=getFields();const a=previous.slice();a.unshift({id:Date.now(),name,area,ada:$("fieldAda").value.trim(),parsel:$("fieldParsel").value.trim(),crop:$("fieldCrop").value,location:$("fieldLocation").value.trim(),season:$("fieldSeason").value,notes:$("fieldNotes").value.trim(),geometry:boundary,ndviHistory:[],createdAt:new Date().toISOString()});
+ const previous=getFields(),editing=fieldDialogEditId?previous.find(field=>String(field.id)===fieldDialogEditId):null,boundary=editing?editing.geometry:(window.ekinvyaFieldMap?.getDraftGeometry()||null),center=window.ekinvyaFieldMap?.getSelectedPoint?.()||editing?.center||null;
+ const details={name,area,ada:$("fieldAda").value.trim(),parsel:$("fieldParsel").value.trim(),crop:$("fieldCrop").value,location:$("fieldLocation").value.trim(),soilType:$("fieldSoilType").value,farmingType:$("fieldFarmingType").value,plantingDate:$("fieldPlantingDate").value,season:$("fieldSeason").value,notes:$("fieldNotes").value.trim(),geometry:boundary,center};
+ const a=editing?previous.map(field=>String(field.id)===String(editing.id)?{...field,...details}:field):[{id:Date.now(),...details,ndviHistory:[],createdAt:new Date().toISOString()},...previous];
  const button=$("saveFieldButton");button.disabled=true;button.textContent="Kaydediliyor…";
  try {
    const cloud=window.ekinvyaCloud,client=window.ekinvyaSupabaseClient;
@@ -193,16 +204,19 @@ $("fieldForm").addEventListener("submit",async e=>{
    if(!setFields(a))throw new Error("Tarla yerel kayda yazılamadı.");
    renderFields();renderSeason();
    await cloud.flush();
-   $("fieldForm").reset();window.ekinvyaFieldMap?.clearDraft();window.ekinvyaFieldMap?.refreshSelect();renderFields();renderSeason();closeFieldDialog();toast(boundary?"Tarla ve GeoJSON sınırı Supabase hesabına kaydedildi.":"Tarla Supabase hesabına kaydedildi.");
+   $("fieldForm").reset();window.ekinvyaFieldMap?.clearDraft();window.ekinvyaFieldMap?.refreshSelect();renderFields();renderSeason();closeFieldDialog();toast(editing?"Parsel bilgileri buluta kaydedildi.":boundary?"Tarla ve GeoJSON sınırı Supabase hesabına kaydedildi.":"Tarla Supabase hesabına kaydedildi.");
  } catch(error) {
    setFields(previous);renderFields();toast(error.message||"Tarla buluta kaydedilemedi. Yeniden deneyin.");
- } finally { button.disabled=false;button.textContent="＋ Tarlayı kaydet"; }
+ } finally { button.disabled=false;button.textContent=fieldDialogEditId?"Değişiklikleri kaydet":"＋ Tarlayı kaydet"; }
 });
 function focusField(id){showView("fields");openFieldDialog(String(id))}
 window.focusField=focusField;
 function drawFieldBoundary(id){showView("fields");openFieldDialog(String(id));$("boundaryStatus").textContent="Seçili tarlanın sınırını çiz veya düzenle; değişiklik otomatik kaydedilir."}
-function setFieldGeometry(id,geometry,area){const rows=getFields(),field=rows.find(item=>String(item.id)===String(id));if(!field)return;field.geometry=geometry;if(geometry&&Number.isFinite(area)&&area>0)field.area=Number(area.toFixed(2));if(setFields(rows)){renderFields();renderSeason();toast("Tarla sınırı ve alanı bulut kaydına eklendi.")}}
+function geometryCenter(geometry){const polygons=geometry?.type==="Polygon"?[geometry.coordinates]:geometry?.type==="MultiPolygon"?geometry.coordinates:[],points=polygons.flatMap(polygon=>polygon?.[0]||[]).filter(point=>Array.isArray(point)&&Number.isFinite(Number(point[0]))&&Number.isFinite(Number(point[1])));if(!points.length)return null;return{lat:Number((points.reduce((sum,point)=>sum+Number(point[1]),0)/points.length).toFixed(7)),lng:Number((points.reduce((sum,point)=>sum+Number(point[0]),0)/points.length).toFixed(7))}}
+function setFieldGeometry(id,geometry,area){const rows=getFields(),field=rows.find(item=>String(item.id)===String(id));if(!field)return;field.geometry=geometry;if(geometry&&Number.isFinite(area)&&area>0)field.area=Number(area.toFixed(2));if(geometry)field.center=geometryCenter(geometry);if(setFields(rows)){renderFields();renderSeason();toast("Tarla sınırı ve alanı bulut kaydına eklendi.")}}
 window.ekinvyaSetFieldGeometry=setFieldGeometry;
+function setFieldPoint(id,center){const rows=getFields(),field=rows.find(item=>String(item.id)===String(id));if(!field||!Number.isFinite(center?.lat)||!Number.isFinite(center?.lng))return;field.center={lat:center.lat,lng:center.lng};setFields(rows);renderFields()}
+window.ekinvyaSetFieldPoint=setFieldPoint;
 function showNdvi(id){const field=getFields().find(item=>String(item.id)===String(id));if(!field?.geometry){toast("Önce tarlanın sınırını haritada çiz.");return}window.ekinvyaNdviFieldId=field.id;$("ndviFieldTitle").textContent=`${field.name} · ${fmt(field.area)} da · Sentinel‑2 L2A`;const localDate=d=>new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10),now=new Date(),to=localDate(now),fromDate=new Date(now);fromDate.setDate(fromDate.getDate()-90);const from=localDate(fromDate);$("ndviFrom").value=from;$("ndviTo").value=to;$("ndviResults").innerHTML="";$("ndviStatus").textContent=field.ndviHistory?.length?`Son analiz: ${new Date(field.ndviHistory[0].queriedAt).toLocaleString("tr-TR")}. Yeni tarih aralığı için analiz başlat.`:"Uydu analizi için bir tarih aralığı seçip başlat.";showView("ndvi")}
 $("ndviForm").addEventListener("submit",async event=>{event.preventDefault();const field=getFields().find(item=>String(item.id)===String(window.ekinvyaNdviFieldId));if(!field?.geometry){toast("Analiz için tarla sınırı bulunamadı.");return}const from=$("ndviFrom").value,to=$("ndviTo").value,button=$("ndviRun"),status=$("ndviStatus");if(!from||!to||from>to){status.textContent="Tarih aralığını kontrol et.";return}button.disabled=true;status.textContent="Copernicus Sentinel‑2 verisi aranıyor. Bu işlem biraz sürebilir…";$("ndviResults").innerHTML="";try{const client=window.ekinvyaSupabaseClient;if(!client)throw new Error("Supabase oturumu bulunamadı. Yeniden giriş yap.");const {data:{session}}=await client.auth.getSession();if(!session?.access_token)throw new Error("Oturum süresi dolmuş. Yeniden giriş yap.");const response=await fetch("/api/ndvi",{method:"POST",headers:{"Content-Type":"application/json","Authorization":`Bearer ${session.access_token}`},body:JSON.stringify({geometry:field.geometry,from,to})});const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||"Sentinel‑2 verisi alınamadı.");const observations=Array.isArray(result.observations)?result.observations:[];if(!observations.length){status.textContent="Bu tarih aralığında bulutsuz geçerli Sentinel‑2 ölçümü bulunamadı. Tarih aralığını genişletip yeniden dene.";return}const current=getFields(),target=current.find(item=>String(item.id)===String(field.id));if(target){target.ndviHistory=[{queriedAt:new Date().toISOString(),from,to,source:"Sentinel-2 L2A",observations},...(target.ndviHistory||[])].slice(0,20);setFields(current);renderFields()}const latest=observations[observations.length-1];status.textContent=`${observations.length} geçerli 10 günlük gözlem bulundu · En son dönem ortalaması NDVI ${latest.mean.toFixed(3)}.`;$("ndviResults").innerHTML=`<div class="ndvi-summary"><div><span>Son gözlem ortalaması</span><strong>${latest.mean.toFixed(3)}</strong></div><div><span>Dönem minimumu</span><strong>${latest.min.toFixed(3)}</strong></div><div><span>Dönem maksimumu</span><strong>${latest.max.toFixed(3)}</strong></div><div><span>Geçerli piksel</span><strong>${latest.sampleCount.toLocaleString("tr-TR")}</strong></div></div><div class="ndvi-table-wrap"><table class="ndvi-table"><thead><tr><th>Gözlem dönemi</th><th>Ortalama NDVI</th><th>Min / Maks</th><th>Geçerli piksel</th><th>Bulut dışı veri</th></tr></thead><tbody>${observations.slice().reverse().map(item=>`<tr><td>${new Date(item.from).toLocaleDateString("tr-TR")} – ${new Date(item.to).toLocaleDateString("tr-TR")}</td><td><strong>${item.mean.toFixed(3)}</strong><div class="ndvi-bar"><i style="width:${Math.max(2,Math.min(100,(item.mean+1)*50))}%"></i></div></td><td>${item.min.toFixed(3)} / ${item.max.toFixed(3)}</td><td>${item.sampleCount.toLocaleString("tr-TR")}</td><td>${item.noDataCount.toLocaleString("tr-TR")}</td></tr>`).join("")}</tbody></table></div>`}catch(error){status.textContent=error.message;console.error("Sentinel‑2 NDVI analizi başarısız:",error)}finally{button.disabled=false}});
 function deleteField(id){if(deleteField.p!==id){deleteField.p=id;toast("Silmek için Sil düğmesine tekrar bas.");return}deleteField.p=null;setFields(getFields().filter(f=>f.id!==id));setCosts(getCosts().filter(c=>c.fieldId!==id));renderFields();renderSeason();toast("Tarla kaydı silindi.");}
@@ -278,6 +292,67 @@ function getSeasonData(){try{return JSON.parse(localStorage.getItem(SEASON_DATA_
 function setSeasonData(o){try{localStorage.setItem(SEASON_DATA_KEY,JSON.stringify(o));window.ekinvyaCloud?.queueSave();return true}catch(e){toast("Sezon bilgileri kaydedilemedi.");return false}}
 function getOperations(){try{return JSON.parse(localStorage.getItem(OPERATION_KEY)||"[]")}catch(e){return[]}}
 function setOperations(a){try{localStorage.setItem(OPERATION_KEY,JSON.stringify(a));window.ekinvyaCloud?.queueSave();return true}catch(e){toast("İşlem kaydedilemedi.");return false}}
+const aiConversation=[];
+const aiDisplayMessages=[];
+let selectedAiImage=null;
+function buildAiContext(){
+ const fields=getFields(),costs=getCosts(),operations=getOperations(),seasonData=getSeasonData(),year=new Date().getFullYear();
+ const byField=fields.slice(0,8).map(field=>{
+  const recentCosts=costs.filter(item=>String(item.fieldId)===String(field.id)).slice(-6).map(item=>({date:item.date,category:item.cat,description:String(item.desc||"").slice(0,80),amount:Number(item.amount)||0}));
+  const recentOperations=operations.filter(item=>String(item.fieldId)===String(field.id)).slice(-4).map(item=>({date:item.date,type:item.type,description:String(item.desc||"").slice(0,80),quantity:item.qty??null,unit:item.unit||null,cost:Number(item.cost)||0}));
+  const season=seasonData[`${field.id}_${year}`]||{};
+  const ndvi=(field.ndviHistory||[]).slice(0,1).map(record=>({queriedAt:record.queriedAt,source:record.source||"Sentinel-2 L2A",observations:(record.observations||[]).slice(-3).map(item=>({from:item.from,to:item.to,mean:item.mean,min:item.min,max:item.max,sampleCount:item.sampleCount}))}));
+  return{name:String(field.name||"Parsel").slice(0,60),areaDa:Number(field.area)||0,crop:String(field.crop||"").slice(0,40),location:String(field.location||"").slice(0,80),season:String(field.season||"").slice(0,30),soilNotes:String(field.notes||"").slice(0,100),seasonResults:{year,yieldKgDa:Number(season.yieldKgDa)||null,pricePerKg:Number(season.pricePerKg)||null,supportTry:Number(season.support)||null,otherRevenueTry:Number(season.otherRevenue)||null},recentNdvi:ndvi,recentCosts,recentOperations};
+ });
+ return{generatedAt:new Date().toISOString(),summary:{parcelCount:fields.length,totalAreaDa:Number(fields.reduce((sum,item)=>sum+(Number(item.area)||0),0).toFixed(2)),costRecords:costs.length},fields:byField,omittedParcels:Math.max(0,fields.length-byField.length)};
+}
+function renderAiMessages(){
+ const list=$("aiMessages");list.replaceChildren();
+ if(!aiDisplayMessages.length){
+  const welcome=document.createElement("div");welcome.className="ai-welcome";
+  const mark=document.createElement("span");mark.className="ai-welcome-mark";mark.setAttribute("aria-hidden","true");mark.textContent="✦";
+  const title=document.createElement("h3");title.textContent="Üretimini birlikte değerlendirelim";
+  const copy=document.createElement("p");copy.textContent="Gerçek parsel ve sezon verilerinden yararlanabilirim. Soru gönderilmeden önce hangi verilerin paylaşılacağını aşağıdan seçebilirsin.";
+  const suggestions=document.createElement("div");suggestions.className="ai-suggestions";
+  [["Haftalık işlerim","Parsellerime ve kayıtlı sezon bilgilerine göre bu hafta hangi işleri kontrol etmeliyim?"],["NDVI yorumla","Son NDVI ölçümlerimi, ölçüm tarihini belirterek dikkatli şekilde yorumla."],["Maliyet özeti","Kayıtlı giderlerimi parsellerime göre özetle; eksik olabilecek maliyet kalemlerini sor." ]].forEach(([label,prompt])=>{const button=document.createElement("button");button.type="button";button.className="ai-suggestion";button.dataset.aiPrompt=prompt;button.textContent=label;suggestions.append(button)});
+  welcome.append(mark,title,copy,suggestions);list.append(welcome);return;
+ }
+ aiDisplayMessages.forEach(message=>{const article=document.createElement("article");article.className=`ai-message ${message.role}${message.pending?" pending":""}`;const label=document.createElement("span");label.className="ai-message-label";label.textContent=message.role==="user"?"Sen":"Ekinvya AI";const bubble=document.createElement("div");bubble.className="ai-message-bubble";bubble.textContent=message.content;article.append(label,bubble);list.append(article)});
+ list.scrollTop=list.scrollHeight;
+}
+function setAiStatus(message,state="ready"){$("aiStatus").textContent=message;$("aiStatus").dataset.state=state}
+$("aiForm").addEventListener("submit",async event=>{
+ event.preventDefault();const content=$("aiPrompt").value.trim();if(!content)return;
+ const button=$("aiSendButton"),input=$("aiPrompt"),userMessage={role:"user",content},pendingMessage={role:"assistant",content:"Yanıt hazırlanıyor…",pending:true};
+ aiDisplayMessages.push(userMessage,pendingMessage);renderAiMessages();setAiStatus("Gemini ücretsiz kota üzerinden yanıt hazırlıyor…","busy");button.disabled=true;input.disabled=true;
+ try{
+  const client=window.ekinvyaSupabaseClient;if(!client)throw new Error("Ekinvya oturum bağlantısı bulunamadı. Yeniden giriş yap.");
+  const {data:{session},error}=await client.auth.getSession();if(error||!session?.access_token)throw new Error("Oturum süresi dolmuş. Ekinvya hesabına yeniden giriş yap.");
+  const messages=[...aiConversation.slice(-2),userMessage];
+  const context=$("aiIncludeContext").checked?buildAiContext():null;
+  const response=await fetch("/api/ai-assistant",{method:"POST",headers:{"Content-Type":"application/json","Authorization":`Bearer ${session.access_token}`},body:JSON.stringify({messages,context,image:selectedAiImage?{mimeType:selectedAiImage.mimeType,data:selectedAiImage.data}:null})});
+  const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||"AI yanıtı alınamadı.");
+  const answer=String(result.answer||"").trim();if(!answer)throw new Error("AI boş yanıt verdi. Yeniden dene.");
+  aiConversation.push(userMessage,{role:"assistant",content:answer});aiDisplayMessages[aiDisplayMessages.length-1]={role:"assistant",content:answer};input.value="";$("aiCharacterCount").textContent="0 / 3000";clearAiImage();renderAiMessages();setAiStatus("Yanıt hazır · Ücretsiz Gemini kotası sınırlıdır; saha koşullarını doğrula.");
+ }catch(error){aiDisplayMessages[aiDisplayMessages.length-1]={role:"assistant",content:"Yanıt alınamadı. Hata ayrıntısı aşağıda."};renderAiMessages();setAiStatus(error.message||"AI servisine ulaşılamadı.","error")}
+ finally{button.disabled=false;input.disabled=false;input.focus()}
+});
+$("aiPrompt").addEventListener("input",()=>{$("aiCharacterCount").textContent=`${$("aiPrompt").value.length} / 3000`});
+function clearAiImage(){if(selectedAiImage?.preview)URL.revokeObjectURL(selectedAiImage.preview);selectedAiImage=null;$("aiImageInput").value="";$("aiImagePreview").hidden=true;$("aiImageThumb").removeAttribute("src");$("aiImageName").textContent=""}
+async function prepareAiImage(file){
+ if(!file||!/^image\/(jpeg|png|webp)$/.test(file.type))throw new Error("JPEG, PNG veya WebP fotoğrafı seç.");
+ if(file.size>12_000_000)throw new Error("Fotoğraf 12 MB’tan küçük olmalı.");
+ const bitmap=await createImageBitmap(file),scale=Math.min(1,1280/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement("canvas");
+ canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));canvas.getContext("2d").drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close?.();
+ const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",0.78));if(!blob||blob.size>1_000_000)throw new Error("Fotoğraf küçültülemedi. Daha küçük bir görsel seç.");
+ const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(",")[1]||"");reader.onerror=()=>reject(new Error("Fotoğraf okunamadı."));reader.readAsDataURL(blob)});
+ if(selectedAiImage?.preview)URL.revokeObjectURL(selectedAiImage.preview);selectedAiImage={mimeType:"image/jpeg",data,name:file.name,preview:URL.createObjectURL(blob)};$("aiImageThumb").src=selectedAiImage.preview;$("aiImageName").textContent=`${file.name} · Gemini’ye gönderilecek`;$("aiImagePreview").hidden=false;
+}
+$("aiImageInput").addEventListener("change",async event=>{try{await prepareAiImage(event.target.files?.[0])}catch(error){clearAiImage();setAiStatus(error.message,"error")}});
+$("aiImageRemove").addEventListener("click",clearAiImage);
+$("aiMessages").addEventListener("click",event=>{const button=event.target.closest("[data-ai-prompt]");if(!button)return;$("aiPrompt").value=button.dataset.aiPrompt;$("aiCharacterCount").textContent=`${$("aiPrompt").value.length} / 3000`;$("aiPrompt").focus()});
+$("aiClearChat").addEventListener("click",()=>{aiConversation.length=0;aiDisplayMessages.length=0;renderAiMessages();setAiStatus("Sohbet temizlendi. Yeni bir soru sorabilirsin.");$("aiPrompt").focus()});
+renderAiMessages();
 function seasonKey(fieldId,year){return `${fieldId}_${year}`}
 function selectedSeasonYear(){return parseInt($("siYear").value,10)||selYear||new Date().getFullYear()}
 function seasonDataFor(fieldId,year){return getSeasonData()[seasonKey(fieldId,year)]||{}}

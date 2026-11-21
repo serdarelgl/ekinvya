@@ -1,6 +1,8 @@
 {
   "functions": {
-    "api/ndvi.js": { "maxDuration": 60 }
+    "api/ndvi.js": { "maxDuration": 60 },
+    "api/ai-assistant.js": { "maxDuration": 60 },
+    "api/satellite-map.js": { "maxDuration": 60 }
   },
   "headers": [
     {

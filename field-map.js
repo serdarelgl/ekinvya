@@ -6,6 +6,9 @@
   let map = null;
   let boundaries = null;
   let preview = null;
+  let pointMarker = null;
+  let draftPoint = null;
+  const detailMaps = new Map();
   let draftGeometry = null;
   let selectedId = "new";
   let activeMode = "draw";
@@ -217,7 +220,7 @@
   function clearPreview() { if (preview) preview.clearLayers(); }
 
   function showModePanel(mode) {
-    const panelIds = { import: "boundaryImportPanel", crosshair: "boundaryCrosshairPanel", box: "boundaryBoxPanel", gpswalk: "boundaryGpsPanel" };
+    const panelIds = { import: "boundaryImportPanel", crosshair: "boundaryCrosshairPanel", box: "boundaryBoxPanel", point: "boundaryPointPanel", gpswalk: "boundaryGpsPanel" };
     Object.entries(panelIds).forEach(([key, id]) => { $(id).hidden = key !== mode; });
     $("mapCenterCrosshairOverlay").hidden = mode !== "crosshair";
     document.querySelectorAll("[data-boundary-mode]").forEach(button => {
@@ -308,6 +311,14 @@
     map.on(window.L.Draw.Event.EDITED, changed);
     map.on(window.L.Draw.Event.DELETED, changed);
     map.on("click", event => {
+      if (activeMode === "point") {
+        draftPoint = { lat: Number(event.latlng.lat.toFixed(7)), lng: Number(event.latlng.lng.toFixed(7)) };
+        if (pointMarker) pointMarker.remove();
+        pointMarker = window.L.marker(event.latlng).addTo(map).bindPopup("Parsel konum noktası").openPopup();
+        if (selectedId !== "new") window.ekinvyaSetFieldPoint?.(selectedId, draftPoint);
+        status.textContent = `Konum noktası seçildi · ${draftPoint.lat.toFixed(5)}, ${draftPoint.lng.toFixed(5)}. Sınır çizimi yerine geçmez.`;
+        return;
+      }
       if (activeMode !== "box") return;
       if (!boxFirstCorner) {
         boxFirstCorner = event.latlng;
@@ -439,7 +450,10 @@
     if (selector) selector.value = selectedId;
     const field = (window.ekinvyaGetFields?.() || []).find(item => String(item.id) === selectedId);
     const geometry = selectedId === "new" ? draftGeometry : field?.geometry;
+    draftPoint = selectedId === "new" ? draftPoint : field?.center || null;
     if (map) renderGeometry(geometry);
+    if (pointMarker) pointMarker.remove();
+    pointMarker = draftPoint && map ? window.L.marker([draftPoint.lat, draftPoint.lng]).addTo(map).bindPopup("Kayıtlı parsel konumu") : null;
     if (geometry && areaInput) areaInput.value = geometryAreaDecares(geometry).toFixed(2);
     status.textContent = selectedId === "new"
       ? "Yeni tarla için sınır çiz; kayıt sırasında forma eklenir."
@@ -458,8 +472,43 @@
       if (gpsWatchId !== null) stopGpsWalk(false);
       draftGeometry = null; selectedId = "new"; crosshairPoints = []; boxFirstCorner = null;
       if (selector) selector.value = "new";
-      if (map) renderGeometry(null);
+    if (map) renderGeometry(null);
+      draftPoint = null;
+      if (pointMarker) pointMarker.remove();
+      pointMarker = null;
       setDefaultMode();
+    },
+    getSelectedPoint: () => draftPoint,
+    renderDetailMap(containerId, field) {
+      const target = $(containerId);
+      if (!target || !window.L || !field) return;
+      let instance = detailMaps.get(containerId);
+      if (!instance) {
+        const detailMap = window.L.map(target, { zoomControl: true, scrollWheelZoom: false }).setView([40.978, 27.511], 11);
+        const imagery = window.L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, attribution: 'Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community' }).addTo(detailMap);
+        const streets = window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' });
+        window.L.control.layers({ "Uydu · Esri": imagery, "OpenStreetMap": streets }, null, { collapsed: true }).addTo(detailMap);
+        const boundary = window.L.geoJSON(null, { style: { color: "#0c7b45", weight: 3, fillColor: "#7bc58a", fillOpacity: 0.22 } }).addTo(detailMap);
+        instance = { map: detailMap, boundary, indexOverlay: null, centerMarker: null };
+        detailMaps.set(containerId, instance);
+      }
+      instance.boundary.clearLayers();
+      if (field.geometry) instance.boundary.addData({ type: "Feature", properties: {}, geometry: field.geometry });
+      if (field.geometry && instance.boundary.getLayers().length) instance.map.fitBounds(instance.boundary.getBounds(), { padding: [24, 24], maxZoom: 17 });
+      else if (field.center) instance.map.setView([field.center.lat, field.center.lng], 15);
+      if (instance.centerMarker) instance.map.removeLayer(instance.centerMarker);
+      instance.centerMarker = !field.geometry && field.center
+        ? window.L.circleMarker([field.center.lat, field.center.lng], { radius: 7, color: "#fff", weight: 2, fillColor: "#13834a", fillOpacity: 1 }).bindTooltip("Parsel konumu").addTo(instance.map)
+        : null;
+      window.setTimeout(() => instance.map.invalidateSize(), 80);
+    },
+    setDetailIndexRaster(containerId, imageUrl, bounds) {
+      const instance = detailMaps.get(containerId);
+      if (!instance) return false;
+      if (instance.indexOverlay) instance.map.removeLayer(instance.indexOverlay);
+      instance.indexOverlay = imageUrl && bounds ? window.L.imageOverlay(imageUrl, bounds, { opacity: 0.76, interactive: false, alt: "Sentinel-2 gerçek spektral indeks görüntüsü" }).addTo(instance.map) : null;
+      if (instance.indexOverlay) instance.boundary.eachLayer(layer => layer.bringToFront?.());
+      return true;
     }
   };
 })();

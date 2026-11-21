@@ -11,23 +11,30 @@ function respond(res, status, payload) {
 }
 
 function validPolygon(geometry) {
-  if (!geometry || geometry.type !== "Polygon" || !Array.isArray(geometry.coordinates)) return false;
-  const ring = geometry.coordinates[0];
-  if (!Array.isArray(ring) || ring.length < 4 || ring.length > 2000) return false;
-  if (!ring.every(point => Array.isArray(point) && point.length >= 2
-    && Number.isFinite(point[0]) && Number.isFinite(point[1])
-    && point[0] >= -180 && point[0] <= 180 && point[1] >= -90 && point[1] <= 90)) return false;
-  const first = ring[0], last = ring[ring.length - 1];
-  if (first[0] !== last[0] || first[1] !== last[1]) return false;
+  if (!geometry || !["Polygon", "MultiPolygon"].includes(geometry.type)) return false;
+  const polygons = geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates;
+  if (!Array.isArray(polygons) || !polygons.length) return false;
   const radius = 6378137;
-  let area = 0;
-  for (let index = 0; index < ring.length - 1; index += 1) {
-    const [lon1, lat1] = ring[index];
-    const [lon2, lat2] = ring[index + 1];
-    area += (lon2 - lon1) * Math.PI / 180
-      * (2 + Math.sin(lat1 * Math.PI / 180) + Math.sin(lat2 * Math.PI / 180));
+  let area = 0, pointCount = 0;
+  for (const polygon of polygons) {
+    const ring = polygon?.[0];
+    if (!Array.isArray(ring) || ring.length < 4) return false;
+    pointCount += ring.length;
+    if (!ring.every(point => Array.isArray(point) && point.length >= 2
+      && Number.isFinite(point[0]) && Number.isFinite(point[1])
+      && point[0] >= -180 && point[0] <= 180 && point[1] >= -90 && point[1] <= 90)) return false;
+    const first = ring[0], last = ring[ring.length - 1];
+    if (first[0] !== last[0] || first[1] !== last[1]) return false;
+    let ringSum = 0;
+    for (let index = 0; index < ring.length - 1; index += 1) {
+      const [lon1, lat1] = ring[index];
+      const [lon2, lat2] = ring[index + 1];
+      ringSum += (lon2 - lon1) * Math.PI / 180
+        * (2 + Math.sin(lat1 * Math.PI / 180) + Math.sin(lat2 * Math.PI / 180));
+    }
+    area += Math.abs(ringSum * radius * radius / 2);
   }
-  return Math.abs(area * radius * radius / 2) <= 50_000_000;
+  return pointCount <= 2000 && area > 0 && area <= 50_000_000;
 }
 
 async function getAccessToken() {
@@ -53,19 +60,33 @@ async function getAccessToken() {
 const evalscript = `//VERSION=3
 function setup() {
   return {
-    input: [{ bands: ["B04", "B08", "SCL", "dataMask"] }],
+    input: [{ bands: ["B02", "B03", "B04", "B05", "B08", "B8A", "B11", "SCL", "dataMask"] }],
     output: [
-      { id: "ndvi", bands: 1, sampleType: "FLOAT32" },
-      { id: "dataMask", bands: 1 }
+      { id: "ndvi", bands: ["NDVI"], sampleType: "FLOAT32" },
+      { id: "ndwi", bands: ["NDWI"], sampleType: "FLOAT32" },
+      { id: "ndre", bands: ["NDRE"], sampleType: "FLOAT32" },
+      { id: "savi", bands: ["SAVI"], sampleType: "FLOAT32" },
+      { id: "bsi", bands: ["BSI"], sampleType: "FLOAT32" },
+      { id: "dataMask", bands: ["ndvi", "ndwi", "ndre", "savi", "bsi"] }
     ]
   };
 }
+function safeRatio(numerator, denominator) {
+  return denominator === 0 ? 0 : numerator / denominator;
+}
 function evaluatePixel(sample) {
-  const denominator = sample.B08 + sample.B04;
-  const ndvi = denominator === 0 ? 0 : (sample.B08 - sample.B04) / denominator;
-  const cloudOrInvalid = [0, 3, 8, 9, 10, 11].includes(sample.SCL);
-  const valid = sample.dataMask === 1 && !cloudOrInvalid && Number.isFinite(ndvi);
-  return { ndvi: [valid ? ndvi : 0], dataMask: [valid ? 1 : 0] };
+  const ndvi = safeRatio(sample.B08 - sample.B04, sample.B08 + sample.B04);
+  const ndwi = safeRatio(sample.B03 - sample.B08, sample.B03 + sample.B08);
+  const ndre = safeRatio(sample.B8A - sample.B05, sample.B8A + sample.B05);
+  const savi = 1.5 * safeRatio(sample.B08 - sample.B04, sample.B08 + sample.B04 + 0.5);
+  const bsi = safeRatio((sample.B11 + sample.B04) - (sample.B08 + sample.B02), (sample.B11 + sample.B04) + (sample.B08 + sample.B02));
+  const clear = sample.dataMask === 1 && ![0, 1, 3, 8, 9, 10, 11].includes(sample.SCL);
+  const masks = [ndvi, ndwi, ndre, savi, bsi].map(value => clear && Number.isFinite(value) ? 1 : 0);
+  return {
+    ndvi: [Number.isFinite(ndvi) ? ndvi : 0], ndwi: [Number.isFinite(ndwi) ? ndwi : 0],
+    ndre: [Number.isFinite(ndre) ? ndre : 0], savi: [Number.isFinite(savi) ? savi : 0],
+    bsi: [Number.isFinite(bsi) ? bsi : 0], dataMask: masks
+  };
 }`;
 
 export default async function handler(req, res) {
@@ -105,7 +126,7 @@ export default async function handler(req, res) {
   try {
     const accessToken = await getAccessToken();
     const request = {
-      input: {
+        input: {
         bounds: { geometry, properties: { crs: CRS84 } },
         data: [{ type: "sentinel-2-l2a", dataFilter: { maxCloudCoverage: 80, mosaickingOrder: "leastCC" } }]
       },
@@ -115,6 +136,9 @@ export default async function handler(req, res) {
         evalscript,
         resx: 10,
         resy: 10
+      },
+      calculations: {
+        ndvi: { histograms: { NDVI: { bins: [-1, 0.2, 0.5, 1] } } }
       }
     };
     const response = await fetch(STATISTICS_URL, {
@@ -126,20 +150,33 @@ export default async function handler(req, res) {
     const data = await response.json().catch(() => ({}));
     if (!response.ok || (data.status && data.status !== "OK")) throw new Error("Sentinel Hub analiz isteği tamamlanamadı.");
     const observations = (data.data || []).flatMap(item => {
-      const stats = item.outputs?.ndvi?.bands?.B0?.stats;
-      if (!stats || !Number.isFinite(stats.mean) || !stats.sampleCount) return [];
+      const bandNames = { NDVI: "ndvi", NDWI: "ndwi", NDRE: "ndre", SAVI: "savi", BSI: "bsi" };
+      const indices = {};
+      for (const [index, output] of Object.entries(bandNames)) {
+        const stats = item.outputs?.[output]?.bands?.[index]?.stats || item.outputs?.[output]?.bands?.B0?.stats;
+        if (stats && Number.isFinite(stats.mean) && stats.sampleCount) {
+          indices[index] = { mean: stats.mean, min: stats.min, max: stats.max, standardDeviation: stats.stDev, sampleCount: stats.sampleCount, noDataCount: stats.noDataCount || 0 };
+        }
+      }
+      const ndvi = indices.NDVI;
+      if (!ndvi) return [];
+      const ndviBand = item.outputs?.ndvi?.bands?.NDVI || item.outputs?.ndvi?.bands?.B0;
+      const histogram = ndviBand?.histogram;
+      const bins = Array.isArray(histogram?.bins) ? histogram.bins : [];
+      const distribution = bins.length >= 3 ? {
+        low: (Number(histogram.underflowCount) || 0) + (Number(bins[0]?.count) || 0),
+        developing: Number(bins[1]?.count) || 0,
+        dense: (Number(bins[2]?.count) || 0) + (Number(histogram.overflowCount) || 0),
+        sampleCount: ndvi.sampleCount
+      } : null;
       return [{
-        from: item.interval?.from,
-        to: item.interval?.to,
-        mean: stats.mean,
-        min: stats.min,
-        max: stats.max,
-        standardDeviation: stats.stDev,
-        sampleCount: stats.sampleCount,
-        noDataCount: stats.noDataCount || 0
+        from: item.interval?.from, to: item.interval?.to,
+        mean: ndvi.mean, min: ndvi.min, max: ndvi.max,
+        standardDeviation: ndvi.standardDeviation, sampleCount: ndvi.sampleCount,
+        noDataCount: ndvi.noDataCount, indices, distribution
       }];
     });
-    return respond(res, 200, { source: "Sentinel-2 L2A", resolutionMeters: 10, interval: "10 gün", observations });
+    return respond(res, 200, { source: "Sentinel-2 L2A", resolutionMeters: { NDVI: 10, NDWI: 10, NDRE: 20, SAVI: 10, BSI: 20 }, interval: "10 gün", observations });
   } catch (error) {
     console.error("Copernicus Sentinel-2 NDVI request failed:", error);
     return respond(res, 502, { error: "Sentinel‑2 servisi şu anda yanıt vermedi. Biraz sonra yeniden dene." });

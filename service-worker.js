@@ -1,4 +1,4 @@
-const CACHE_NAME = "ekinvya-shell-v10";
+const CACHE_NAME = "ekinvya-shell-v11";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -7,6 +7,7 @@ const APP_SHELL = [
   "./app.js",
   "./farm-costs.js",
   "./field-map.js",
+  "./parcel-detail.js",
   "./auth.js",
   "./supabase-config.js",
   "./cloud-storage.js",
