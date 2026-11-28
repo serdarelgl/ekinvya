@@ -126,7 +126,7 @@ export default function ParselDetay({ parcel, onBack }) {
         </button>
       </div>
 
-      <section className="rounded-3xl border border-emerald-900/10 bg-gradient-to-br from-emerald-950 to-emerald-800 p-5 text-white shadow-sm sm:p-7">
+      <section className="rounded-3xl border border-emerald-900/10 p-5 text-white shadow-sm sm:p-7" style={{ backgroundImage: "linear-gradient(135deg, #022c22 0%, #065f46 100%)" }}>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex min-w-0 items-start gap-3.5">
             <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/10 text-2xl" aria-hidden="true">{cropIcon(crop)}</span>
