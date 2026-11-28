@@ -56,7 +56,7 @@ Hesaplar Supabase Auth tarafından; uygulama kayıtları ise tek bir JSONB satı
 
 ## GitHub ve Vercel dağıtımı
 
-Kaynak depo `serdarelgl/ekinvya`, üretim dalı `main`'dir. Depo Vercel projesine bağlıysa `main` dalına gönderilen commit otomatik üretim dağıtımı başlatır. Uygulama kökteki `index.html` üzerinden statik olarak sunulur; özel build komutu gerekmez. `ekinvya_v4_Tarla_Sezon_Islem_Karlilik.html` yerel yedektir ve `.gitignore` ile dışarıda bırakılır.
+Kaynak depo `serdarelgl/ekinvya`, üretim dalı `main`'dir. Depo Vercel projesine bağlıysa `main` dalına gönderilen commit otomatik üretim dağıtımı başlatır. Uygulama kökteki `index.html` üzerinden statik olarak sunulur; özel build komutu gerekmez. Eski tek dosyalı `ekinvya_v4_Tarla_Sezon_Islem_Karlilik.html` kopyası kaynak depodan çıkarılmıştır; modüler uygulama dosyaları kullanılmaya devam eder.
 
 ## Parsel envanteri ve Sentinel‑2
 
