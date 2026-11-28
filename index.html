@@ -12,6 +12,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Ekinvya | Akıllı Tarım Asistanı</title>
 <link rel="stylesheet" href="./styles.css">
+<link rel="stylesheet" href="./assets/tarla-harita-study.css">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css" crossorigin="">
 </head>
@@ -94,7 +95,7 @@
         </section>
 </section>
   <section class="view" id="view-fields">
-    <div class="heading field-inventory-heading"><div><div class="eyebrow">PARSEL ENVANTERİ</div><h1>Parsellerim</h1><p>Tarlalarını, ekili ürünleri ve uydu sınırlarını tek yerden takip et.</p></div><button class="primary" id="openFieldDialog" type="button"><span aria-hidden="true">＋</span> Yeni parsel</button></div>
+    <div class="heading field-inventory-heading"><div><div class="eyebrow">PARSEL ENVANTERİ</div><h1>Parsellerim</h1><p>Tarlalarını, ekili ürünleri ve uydu sınırlarını tek yerden takip et.</p></div><button class="primary" id="openFieldDialog" type="button"><span aria-hidden="true">＋</span> Yeni Parsel Ekle</button></div>
     <div class="field-kpis" aria-label="Parsel özeti">
       <article class="field-kpi"><span>TOPLAM PARSEL</span><strong id="fieldCountTag">0</strong><small id="fieldCountStatus">Hesabına kayıtlı</small></article>
       <article class="field-kpi"><span>ÜRETİM ALANI</span><strong id="fieldAreaTotal">0 da</strong><small id="fieldHectareTotal">0 ha toplam</small></article>
@@ -148,6 +149,8 @@
             <div class="formgrid">
               <div class="field"><label for="fieldName">Tarla / parsel adı *</label><input id="fieldName" required maxlength="80" placeholder="Örn. Kırkgöz kuzey parseli"></div>
               <div class="field"><label for="fieldArea">Alan (dekar) *</label><input id="fieldArea" required type="text" inputmode="decimal" placeholder="Poligon çizilince hesaplanır"></div>
+              <div class="field"><label for="fieldLatitude">Merkez enlemi</label><input id="fieldLatitude" type="text" inputmode="decimal" placeholder="Haritadan aktarılır" autocomplete="off"></div>
+              <div class="field"><label for="fieldLongitude">Merkez boylamı</label><input id="fieldLongitude" type="text" inputmode="decimal" placeholder="Haritadan aktarılır" autocomplete="off"></div>
               <div class="field"><label for="fieldAda">Ada</label><input id="fieldAda" maxlength="20" placeholder="Örn. 112"></div><div class="field"><label for="fieldParsel">Parsel</label><input id="fieldParsel" maxlength="20" placeholder="Örn. 15"></div><div class="field"><label for="fieldCrop">Ekilmiş / planlanan ürün</label><select id="fieldCrop"><option value="">Seçiniz</option><option>Buğday</option><option>Arpa</option><option>Kanola</option><option>Ayçiçeği</option><option>Mısır</option><option>Diğer</option></select></div>
               <div class="field"><label for="fieldLocation">Konum / mahalle</label><input id="fieldLocation" maxlength="120" placeholder="Örn. Tekirdağ, Karaevli"></div>
               <div class="field"><label for="fieldSoilType">Toprak tipi</label><select id="fieldSoilType"><option value="">Belirtilmedi</option><option>Tınlı</option><option>Killi-tınlı</option><option>Kumlu-tınlı</option><option>Killi</option><option>Kumlu</option><option>Diğer</option></select></div>
@@ -394,6 +397,7 @@
   <button data-view="profile"><span>◉</span>Profil</button>
 </nav>
 <div class="toast" id="toast"></div>
+<div id="tarlaMapStudioMount"></div>
 <script src="./vendor/supabase.min.js" defer crossorigin="anonymous"></script>
 <script src="./supabase-config.js" defer></script>
 <script src="./cloud-storage.js" defer></script>
@@ -404,5 +408,6 @@
 <script src="./field-map.js" defer></script>
 <script src="./parcel-detail.js" defer></script>
 <script src="./auth.js" defer></script>
+<script src="./assets/tarla-harita-study.js" defer></script>
 </body>
 </html>

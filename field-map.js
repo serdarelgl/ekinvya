@@ -10,6 +10,10 @@
   let draftPoint = null;
   const detailMaps = new Map();
   let draftGeometry = null;
+  let pendingGeometry = null;
+  let pendingGeometryFieldId = null;
+  let pendingGeometryArea = null;
+  let pendingGeometryCenter = null;
   let selectedId = "new";
   let activeMode = "draw";
   let lastPlaceSearchAt = 0;
@@ -168,12 +172,34 @@
     return polygons.length === 1 ? { type: "Polygon", coordinates: polygons[0] } : { type: "MultiPolygon", coordinates: polygons };
   }
 
+  function geometryCenter(geometry) {
+    const polygons = geometry?.type === "Polygon" ? [geometry.coordinates]
+      : geometry?.type === "MultiPolygon" ? geometry.coordinates : [];
+    const points = polygons.flatMap(polygon => polygon?.[0] || []).filter(point =>
+      Array.isArray(point) && Number.isFinite(Number(point[0])) && Number.isFinite(Number(point[1]))
+    );
+    if (!points.length) return null;
+    return {
+      lat: Number((points.reduce((sum, point) => sum + Number(point[1]), 0) / points.length).toFixed(7)),
+      lng: Number((points.reduce((sum, point) => sum + Number(point[0]), 0) / points.length).toFixed(7))
+    };
+  }
+
+  function writeCenterInputs(center) {
+    const latitude = $("fieldLatitude"), longitude = $("fieldLongitude");
+    if (latitude) latitude.value = Number.isFinite(center?.lat) ? center.lat.toFixed(6) : "";
+    if (longitude) longitude.value = Number.isFinite(center?.lng) ? center.lng.toFixed(6) : "";
+  }
+
   function changed() {
     const geometry = currentGeometry();
     const area = geometry ? geometryAreaDecares(geometry) : 0;
+    const center = geometry ? geometryCenter(geometry) : draftPoint;
     if (areaInput) areaInput.value = geometry ? area.toFixed(2) : "";
     if (selectedId === "new") {
       draftGeometry = geometry;
+      if (center) draftPoint = center;
+      writeCenterInputs(center);
       status.textContent = geometry
         ? `Sınır yeni tarla formuna bağlandı · yaklaşık ${area.toLocaleString("tr-TR", { maximumFractionDigits: 2 })} da. Formu kaydetmeyi unutma.`
         : "Yeni tarla formuna bağlanacak sınırı haritada çiz.";
@@ -182,6 +208,8 @@
     const field = window.ekinvyaGetFields?.().find(item => String(item.id) === selectedId);
     if (field) {
       window.ekinvyaSetFieldGeometry?.(field.id, geometry, geometry ? area : null);
+      if (center) window.ekinvyaSetFieldPoint?.(field.id, center);
+      writeCenterInputs(center);
       status.textContent = geometry
         ? `Sınır ${field.name} parseline kaydedildi · yaklaşık ${area.toLocaleString("tr-TR", { maximumFractionDigits: 2 })} da.`
         : `Sınır ${field.name} parselinden kaldırıldı.`;
@@ -468,8 +496,77 @@
     setDefaultMode,
     stopCapture() { if (gpsWatchId !== null) stopGpsWalk(false); },
     getDraftGeometry: () => draftGeometry,
+    previewFieldGeometry(id, geometry, area, center) {
+      const normalized = normalizeGeometry(geometry);
+      pendingGeometry = normalized;
+      pendingGeometryFieldId = String(id);
+      pendingGeometryArea = Number(area);
+      pendingGeometryCenter = center && Number.isFinite(Number(center.lat)) && Number.isFinite(Number(center.lng))
+        ? { lat: Number(center.lat), lng: Number(center.lng) }
+        : geometryCenter(normalized);
+      selectedId = String(id);
+      renderGeometry(normalized);
+      if (areaInput) areaInput.value = Number.isFinite(pendingGeometryArea) && pendingGeometryArea > 0 ? pendingGeometryArea.toFixed(2) : geometryAreaDecares(normalized).toFixed(2);
+      writeCenterInputs(pendingGeometryCenter);
+      if (pointMarker) pointMarker.remove();
+      pointMarker = pendingGeometryCenter && map
+        ? window.L.marker([pendingGeometryCenter.lat, pendingGeometryCenter.lng]).addTo(map).bindPopup("Parsel merkez koordinatı")
+        : null;
+      status.textContent = "Yeni sınır formda önizleniyor. Değişiklikleri kaydet düğmesiyle onayla.";
+      return normalized;
+    },
+    getPendingGeometry(id) {
+      return pendingGeometry && pendingGeometryFieldId === String(id)
+        ? { geometry: pendingGeometry, area: pendingGeometryArea, center: pendingGeometryCenter }
+        : null;
+    },
+    clearPendingGeometry() {
+      pendingGeometry = null;
+      pendingGeometryFieldId = null;
+      pendingGeometryArea = null;
+      pendingGeometryCenter = null;
+    },
+    setDraftGeometry(geometry, area = null, center = null) {
+      selectedId = "new";
+      if (selector) selector.value = "new";
+      const selectedCenter = center && Number.isFinite(Number(center.lat)) && Number.isFinite(Number(center.lng))
+        ? { lat: Number(center.lat), lng: Number(center.lng) }
+        : geometryCenter(geometry);
+      draftPoint = selectedCenter;
+      if (!geometry) {
+        draftGeometry = null;
+        if (boundaries) boundaries.clearLayers();
+        if (preview) preview.clearLayers();
+        if (areaInput) areaInput.value = "";
+        writeCenterInputs(draftPoint);
+        return null;
+      }
+      const normalized = applyGeometry(geometry, "Harita stüdyosundan gelen sınır yeni parsel formuna bağlandı.");
+      draftPoint = selectedCenter;
+      const measuredArea = geometryAreaDecares(normalized);
+      if (areaInput) areaInput.value = Number.isFinite(Number(area)) && Number(area) > 0 ? Number(area).toFixed(2) : measuredArea.toFixed(2);
+      if (selectedCenter) writeCenterInputs(selectedCenter);
+      if (pointMarker) pointMarker.remove();
+      pointMarker = draftPoint && map ? window.L.marker([draftPoint.lat, draftPoint.lng]).addTo(map).bindPopup("Parsel merkez koordinatı") : null;
+      return normalized;
+    },
+    setDraftPoint(center) {
+      if (!center || !Number.isFinite(Number(center.lat)) || !Number.isFinite(Number(center.lng))) return;
+      selectedId = "new";
+      draftGeometry = null;
+      draftPoint = { lat: Number(center.lat), lng: Number(center.lng) };
+      if (selector) selector.value = "new";
+      if (boundaries) boundaries.clearLayers();
+      if (preview) preview.clearLayers();
+      if (areaInput) areaInput.value = "";
+      if (pointMarker) pointMarker.remove();
+      pointMarker = map ? window.L.marker([draftPoint.lat, draftPoint.lng]).addTo(map).bindPopup("Parsel merkez koordinatı") : null;
+      if (map) map.setView([draftPoint.lat, draftPoint.lng], 16);
+      writeCenterInputs(draftPoint);
+    },
     clearDraft() {
       if (gpsWatchId !== null) stopGpsWalk(false);
+      pendingGeometry = null; pendingGeometryFieldId = null; pendingGeometryArea = null; pendingGeometryCenter = null;
       draftGeometry = null; selectedId = "new"; crosshairPoints = []; boxFirstCorner = null;
       if (selector) selector.value = "new";
     if (map) renderGeometry(null);
