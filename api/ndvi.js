@@ -1,5 +1,6 @@
 const TOKEN_URL = "https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token";
-const STATISTICS_URL = "https://sh.dataspace.copernicus.eu/api/v1/statistics";
+// Copernicus Data Space Statistical API endpoint (current path).
+const STATISTICS_URL = "https://sh.dataspace.copernicus.eu/statistics/v1";
 const CRS84 = "http://www.opengis.net/def/crs/OGC/1.3/CRS84";
 
 let cachedToken = "";
@@ -148,7 +149,16 @@ export default async function handler(req, res) {
       signal: AbortSignal.timeout(40_000)
     });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok || (data.status && data.status !== "OK")) throw new Error("Sentinel Hub analiz isteği tamamlanamadı.");
+    if (!response.ok || (data.status && data.status !== "OK")) {
+      // Keep provider diagnostics in server logs without exposing access tokens or parcel geometry.
+      console.error("Copernicus Statistical API response:", JSON.stringify({
+        httpStatus: response.status,
+        requestId: response.headers.get("x-request-id") || response.headers.get("x-correlation-id") || undefined,
+        status: data.status,
+        error: data.error || data.message || data,
+      }).slice(0, 2000));
+      throw new Error(`Sentinel Hub analiz isteği tamamlanamadı (HTTP ${response.status}).`);
+    }
     const observations = (data.data || []).flatMap(item => {
       const bandNames = { NDVI: "ndvi", NDWI: "ndwi", NDRE: "ndre", SAVI: "savi", BSI: "bsi" };
       const indices = {};
