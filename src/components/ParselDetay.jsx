@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import GeminiAiChat from "./GeminiAiChat.jsx";
 import {
   ArrowLeft, Calendar, ChevronRight, CloudSun, Droplets, Layers,
-  MapPin, Plus, RefreshCw, Satellite, Sprout, Wallet,
+  MapPin, Plus, RefreshCw, Satellite, Sprout, Trash2, Wallet,
 } from "lucide-react";
 
 const cropIcon = crop => ({ Buğday: "🌾", Arpa: "🌿", Kanola: "🌼", Ayçiçeği: "🌻", Mısır: "🌽" })[crop] || "🌱";
@@ -172,9 +172,12 @@ function SentinelParcelMap({ parcelId, geometry, center, rasterUrl, mapMode, onM
   );
 }
 
-export default function ParselDetay({ parcel, onBack }) {
+export default function ParselDetay({ parcel, onBack, onDelete }) {
   const [costs, setCosts] = useState(() => window.ekinvyaGetCosts?.() || []);
   const [fieldWeather, setFieldWeather] = useState({ status: "loading", data: null });
+  const [deletePromptOpen, setDeletePromptOpen] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const geometry = useMemo(() => parcelGeometry(parcel), [parcel.geometry, parcel.geojson, parcel.boundary, parcel.coordinates]);
   const geometryKey = geometry ? JSON.stringify(geometry) : "";
   const historyInput = parcel.ndviHistory ?? parcel.ndvi_history ?? [];
@@ -395,6 +398,17 @@ export default function ParselDetay({ parcel, onBack }) {
       window.openFieldDialog?.(String(parcel.id));
     }
   };
+  const confirmDelete = async () => {
+    if (!onDelete || deleteBusy) return;
+    setDeleteBusy(true);
+    setDeleteError("");
+    try {
+      await onDelete(parcel);
+    } catch (error) {
+      setDeleteError(error?.message || "Parsel silinemedi. Yeniden deneyin.");
+      setDeleteBusy(false);
+    }
+  };
 
   return (
     <div className="mx-auto max-w-6xl space-y-5 pb-16 text-slate-800">
@@ -402,10 +416,27 @@ export default function ParselDetay({ parcel, onBack }) {
         <button type="button" onClick={onBack} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600">
           <ArrowLeft className="h-4 w-4" /> Parsellerime dön
         </button>
-        <button type="button" onClick={editField} className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2">
-          Parsel bilgilerini düzenle <ChevronRight className="h-4 w-4" />
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {onDelete && <button type="button" onClick={() => { setDeleteError(""); setDeletePromptOpen(true); }} className="inline-flex items-center gap-2 rounded-xl border border-rose-200 bg-white px-3.5 py-2.5 text-sm font-bold text-rose-700 hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 focus-visible:ring-offset-2">
+            <Trash2 className="h-4 w-4" /> Parseli sil
+          </button>}
+          <button type="button" onClick={editField} className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2">
+            Parsel bilgilerini düzenle <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
       </div>
+
+      {deletePromptOpen && <section role="group" aria-labelledby="deleteParcelTitle" aria-describedby="deleteParcelDescription" className="rounded-2xl border border-rose-200 bg-rose-50 p-4 sm:p-5">
+        <h2 id="deleteParcelTitle" className="font-bold text-rose-900">“{parcel.name || "Parsel"}” silinsin mi?</h2>
+        <p id="deleteParcelDescription" className="mt-1 text-sm text-rose-800">Parsel ve bu parsele bağlı gider, sezon işlemleri ve uydu geçmişi hesabınızdan kaldırılır. Bu işlem geri alınamaz.</p>
+        {deleteError && <p role="alert" className="mt-3 rounded-lg bg-white px-3 py-2 text-sm font-semibold text-rose-800">{deleteError}</p>}
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
+          <button type="button" disabled={deleteBusy} onClick={() => setDeletePromptOpen(false)} className="min-h-11 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500 disabled:opacity-60">Vazgeç</button>
+          <button type="button" disabled={deleteBusy} onClick={confirmDelete} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-rose-700 px-4 py-2 text-sm font-bold text-white hover:bg-rose-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 disabled:cursor-wait disabled:opacity-70">
+            {deleteBusy ? <><RefreshCw className="h-4 w-4 animate-spin" /> Buluttan siliniyor…</> : <><Trash2 className="h-4 w-4" /> Evet, parseli sil</>}
+          </button>
+        </div>
+      </section>}
 
       <section className="rounded-3xl border border-emerald-900/10 p-5 text-white shadow-sm sm:p-7" style={{ backgroundImage: "linear-gradient(135deg, #022c22 0%, #065f46 100%)" }}>
         <div className="flex flex-wrap items-start justify-between gap-4">

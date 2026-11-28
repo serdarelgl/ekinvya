@@ -272,6 +272,7 @@ const COST_KEY="tarla360_costs_v1",CATS=["Taban gübresi","Üst gübre","Yaprak 
 function getCosts(){try{return JSON.parse(localStorage.getItem(COST_KEY)||"[]")}catch(e){return[]}}
 window.ekinvyaGetCosts=getCosts;
 function setCosts(a){try{localStorage.setItem(COST_KEY,JSON.stringify(a));window.ekinvyaCloud?.queueSave();window.dispatchEvent(new CustomEvent("ekinvya:costs-updated"));return true}catch(e){toast("Maliyet kaydedilemedi. Tarayıcı depolamasını kontrol et.");return false}}
+window.ekinvyaSetCosts=setCosts;
 let curField=null,selYear=new Date().getFullYear();
 const yearOf=d=>parseInt(String(d).slice(0,4))||0;
 const money=v=>`${fmt(v)} ₺`;
@@ -319,6 +320,25 @@ function getSeasonData(){try{return JSON.parse(localStorage.getItem(SEASON_DATA_
 function setSeasonData(o){try{localStorage.setItem(SEASON_DATA_KEY,JSON.stringify(o));window.ekinvyaCloud?.queueSave();return true}catch(e){toast("Sezon bilgileri kaydedilemedi.");return false}}
 function getOperations(){try{return JSON.parse(localStorage.getItem(OPERATION_KEY)||"[]")}catch(e){return[]}}
 function setOperations(a){try{localStorage.setItem(OPERATION_KEY,JSON.stringify(a));window.ekinvyaCloud?.queueSave();return true}catch(e){toast("İşlem kaydedilemedi.");return false}}
+window.ekinvyaDeleteParcelData=async function(parcelId){
+ const id=String(parcelId),previous={fields:getFields(),costs:getCosts(),operations:getOperations(),seasonData:getSeasonData(),curField};
+ const nextFields=previous.fields.filter(field=>String(field.id)!==id);
+ const nextCosts=previous.costs.filter(cost=>String(cost.fieldId??cost.parcelId??cost.parcel_id)!==id);
+ const nextOperations=previous.operations.filter(operation=>String(operation.fieldId??operation.parcelId??operation.parcel_id)!==id);
+ const nextSeasonData=Object.fromEntries(Object.entries(previous.seasonData).filter(([key])=>!key.startsWith(`${id}_`)&&key!==id));
+ const saved=[setFields(nextFields),setCosts(nextCosts),setOperations(nextOperations),setSeasonData(nextSeasonData)].every(Boolean);
+ if(!saved){setFields(previous.fields);setCosts(previous.costs);setOperations(previous.operations);setSeasonData(previous.seasonData);throw new Error("Parsel verileri cihazda güncellenemedi. Yeniden deneyin.")}
+ if(String(curField)===id)curField=null;
+ renderFields();renderSeason();
+ try{
+  await window.ekinvyaCloud?.flush();
+ }catch(error){
+  setFields(previous.fields);setCosts(previous.costs);setOperations(previous.operations);setSeasonData(previous.seasonData);curField=previous.curField;renderFields();renderSeason();
+  try{await window.ekinvyaCloud?.flush()}catch{}
+  throw new Error("Parsel buluta silinemedi; kayıt geri yüklendi. Bağlantıyı kontrol edip yeniden deneyin.");
+ }
+ return true;
+};
 const aiConversation=[];
 const aiDisplayMessages=[];
 let selectedAiImage=null;

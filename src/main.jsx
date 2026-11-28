@@ -162,8 +162,41 @@ function ParsellerimApp() {
     if (!opened) window.openFieldDialog?.("new");
   };
 
+  const deleteParcel = useCallback(async parcel => {
+    const client = window.ekinvyaSupabaseClient;
+    if (!client) throw new Error("Supabase oturumu bulunamadı. Yeniden giriş yap.");
+    const { data, error: authError } = await client.auth.getUser();
+    const user = data?.user;
+    if (authError || !user?.id) throw new Error("Parseli silmek için oturumunu yenile.");
+
+    const cloud = window.ekinvyaCloud;
+    if (cloud?.loadForUser && !cloud.isReadyFor(user.id)) await cloud.loadForUser(user.id);
+    if (!cloud?.isReadyFor(user.id)) throw new Error("Hesap verileri bulutla eşitleniyor. Birkaç saniye sonra yeniden dene.");
+
+    if (source.current === "table") {
+      const { data: deleted, error: deleteError } = await client
+        .from("parcels")
+        .delete()
+        .eq("id", parcel.id)
+        .eq("user_id", user.id)
+        .select("id");
+      if (deleteError) throw new Error(`Supabase parseli silemedi: ${deleteError.message}`);
+      if (!deleted?.length) throw new Error("Parsel hesabında bulunamadı veya silme yetkisi yok.");
+    }
+
+    if (typeof window.ekinvyaDeleteParcelData !== "function") {
+      throw new Error("Parsel ve bağlı kayıtları silme işlevi yüklenemedi. Sayfayı yenileyip yeniden dene.");
+    }
+    await window.ekinvyaDeleteParcelData(parcel.id);
+    setParcels(current => current.filter(item => String(item.id) !== String(parcel.id)));
+    setSelectedParcelId(null);
+    window.ekinvyaSelectedParcelId = null;
+    window.ekinvyaSelectedParcelData = null;
+    window.toast?.("Parsel ve bağlı kayıtları bulut hesabından silindi.");
+  }, []);
+
   const selectedParcel = parcels.find(parcel => String(parcel.id) === String(selectedParcelId));
-  if (selectedParcel) return <ParselDetay parcel={selectedParcel} onBack={() => setSelectedParcelId(null)} />;
+  if (selectedParcel) return <ParselDetay parcel={selectedParcel} onBack={() => setSelectedParcelId(null)} onDelete={deleteParcel} />;
   return (
     <>
       {dataNotice && <p className="mb-3 text-xs text-slate-500" role="status">{dataNotice}</p>}
