@@ -61,7 +61,7 @@ if (!html.includes('id="authNoticeAck"') || !html.includes('href="./aydinlatma.h
 for (const id of ["fieldBoundaryMap", "boundaryFieldSelect", "fieldSoilType", "fieldFarmingType", "fieldPlantingDate", "view-parcelDetail", "parcelDetailMap", "parcelRunNdviButton", "parcelAiForm", "parcelIndexMap", "ndviForm", "ndviResults"]) {
   if (!ids.includes(id)) throw new Error(`Sentinel‑2 parsel arayüzü eksik: ${id}`);
 }
-if (!html.includes('src="./field-map.js"') || !html.includes('src="./parcel-detail.js"') || !html.includes('id="view-ndvi"')) {
+if (!html.includes('src="./field-map.js"') || !/src="\.\/parcel-detail\.js(?:\?[^\"]*)?"/.test(html) || !html.includes('id="view-ndvi"')) {
   throw new Error("Harita çizimi veya Sentinel‑2 NDVI ekranı uygulamaya bağlanmamış.");
 }
 console.log(`Ekinvya proje kontrolü başarılı (${requiredFiles.length} ana dosya, ${ids.length} HTML kimliği).`);

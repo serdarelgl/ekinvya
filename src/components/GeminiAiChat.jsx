@@ -8,6 +8,12 @@ const quickQuestions = [
   "Yüklediğim yaprak fotoğrafında görülen belirtileri ihtiyatlı biçimde yorumla.",
 ];
 
+function formatGeminiModelName(model) {
+  const name = String(model || "").replace(/^gemini-/i, "").replace(/-/g, " ").trim()
+    .split(/\s+/).filter(Boolean).map(part => part[0].toUpperCase() + part.slice(1)).join(" ");
+  return name ? `Gemini ${name}` : "Gemini Flash";
+}
+
 function compactWeather(weather) {
   const current = weather?.current;
   if (!current) return null;
@@ -84,6 +90,7 @@ export default function GeminiAiChat({ parcel, ndvi = null, weather = null }) {
   const [display, setDisplay] = useState([]);
   const [image, setImage] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [modelName, setModelName] = useState("");
   const [status, setStatus] = useState("Hazır · Yanıtları saha koşullarıyla doğrula.");
   const [statusIsError, setStatusIsError] = useState(false);
   const imageInput = useRef(null);
@@ -125,7 +132,7 @@ export default function GeminiAiChat({ parcel, ndvi = null, weather = null }) {
     if (!content) return;
     sendLock.current = true;
     setBusy(true);
-    setStatus("Gemini 2.5 Flash yanıt hazırlıyor…");
+    setStatus("Gemini Flash modelleri deneniyor…");
     setStatusIsError(false);
     const userMessage = { role: "user", content };
     setDisplay(current => [...current, userMessage, { role: "assistant", content: "Yanıt hazırlanıyor…", pending: true }]);
@@ -155,7 +162,9 @@ export default function GeminiAiChat({ parcel, ndvi = null, weather = null }) {
       setDisplay(current => [...current.slice(0, -1), assistantMessage]);
       setDraft("");
       removeImage();
-      setStatus(`Yanıt hazır · ${result.model || "Gemini"} · Ürün etiketi ve saha koşullarını doğrula.`);
+      const resolvedModelName = formatGeminiModelName(result.model);
+      setModelName(resolvedModelName);
+      setStatus(`Yanıt hazır · ${resolvedModelName} · Ürün etiketi ve saha koşullarını doğrula.`);
       setStatusIsError(false);
     } catch (error) {
       setDisplay(current => [...current.slice(0, -1), { role: "assistant", content: error.message || "AI yanıtı alınamadı." }]);
@@ -180,7 +189,7 @@ export default function GeminiAiChat({ parcel, ndvi = null, weather = null }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3">
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-800"><Sparkles className="h-5 w-5" aria-hidden="true" /></span>
-          <div><p className="text-[11px] font-bold tracking-wider text-emerald-700">PARSELE ÖZEL DANIŞMANLIK</p><h2 id="parcelAiTitle" className="mt-1 text-lg font-extrabold text-slate-900">Bu Parsele Özel Ziraat AI Asistanı</h2><p className="mt-1 text-xs text-slate-500">{parcel.name || "Seçili parsel"} · Gemini 2.5 Flash</p></div>
+          <div><p className="text-[11px] font-bold tracking-wider text-emerald-700">PARSELE ÖZEL DANIŞMANLIK</p><h2 id="parcelAiTitle" className="mt-1 text-lg font-extrabold text-slate-900">Bu Parsele Özel Ziraat AI Asistanı</h2><p className="mt-1 text-xs text-slate-500">{parcel.name || "Seçili parsel"} · {modelName || "Gemini Flash · otomatik seçim"}</p></div>
         </div>
         <button type="button" onClick={clearConversation} disabled={!display.length || busy} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"><Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Sohbeti temizle</button>
       </div>

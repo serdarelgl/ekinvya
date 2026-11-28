@@ -1,18 +1,18 @@
-const CACHE_NAME = "ekinvya-shell-v14";
+const CACHE_NAME = "ekinvya-shell-v15";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./aydinlatma.html",
   "./styles.css",
-  "./app.js",
+  "./app.js?v=20261128-gemini-model-fallback-1",
   "./farm-costs.js",
   "./field-map.js",
-  "./parcel-detail.js",
+  "./parcel-detail.js?v=20261128-gemini-model-fallback-1",
   "./auth.js",
   "./supabase-config.js",
   "./cloud-storage.js",
   "./assets/tarla-harita-study.css?v=20261128-ai-assistant-1",
-  "./assets/tarla-harita-study.js?v=20261128-ai-assistant-1",
+  "./assets/tarla-harita-study.js?v=20261128-gemini-model-fallback-1",
   "./vendor/supabase.min.js",
   "./manifest.webmanifest",
   "./favicon.svg"

@@ -1,7 +1,12 @@
-const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
-const configuredModel = process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
-const GEMINI_MODEL = /^gemini-[a-z0-9.-]+$/i.test(configuredModel) ? configuredModel : DEFAULT_GEMINI_MODEL;
-const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+const GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
+const GEMINI_MODEL_CANDIDATES = [
+  "gemini-2.5-flash",
+  "gemini-flash-latest",
+  "gemini-2.0-flash",
+  "gemini-3.5-flash",
+];
+const GEMINI_REQUEST_TIMEOUT_MS = 20_000;
+const GEMINI_TOTAL_TIMEOUT_MS = 50_000;
 const recentRequests = new Map();
 
 function respond(res, status, payload) {
@@ -14,6 +19,30 @@ function extractText(response) {
   return (response?.candidates?.[0]?.content?.parts || [])
     .filter(part => typeof part?.text === "string" && !part.thought)
     .map(part => part.text).join("\n").trim();
+}
+
+async function generateWithModel(apiKey, model, requestBody, deadline) {
+  const remainingMs = deadline - Date.now();
+  if (remainingMs <= 0) throw new Error("Gemini model fallback timed out.");
+  const response = await fetch(`${GEMINI_API_BASE}/${encodeURIComponent(model)}:generateContent`, {
+    method: "POST",
+    headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
+    body: JSON.stringify(requestBody),
+    signal: AbortSignal.timeout(Math.min(GEMINI_REQUEST_TIMEOUT_MS, remainingMs))
+  });
+  const result = await response.json().catch(() => ({}));
+  return { response, result };
+}
+
+function discoverFlashModels(payload, attemptedModels) {
+  const attempted = new Set([...attemptedModels].map(model => model.toLowerCase()));
+  return (Array.isArray(payload?.models) ? payload.models : [])
+    .filter(model => Array.isArray(model?.supportedGenerationMethods)
+      && model.supportedGenerationMethods.includes("generateContent"))
+    .map(model => String(model?.name || "").replace(/^models\//, ""))
+    .filter(name => /^gemini-[a-z0-9._-]+$/i.test(name)
+      && /flash/i.test(name)
+      && !attempted.has(name.toLowerCase()));
 }
 
 function allowRequest(userId) {
@@ -110,29 +139,69 @@ export default async function handler(req, res) {
   });
 
   try {
-    const response = await fetch(GEMINI_URL, {
-      method: "POST",
-      headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: systemInstruction }] },
-        contents,
-        generationConfig: { maxOutputTokens: 700, temperature: 0.4 }
-      }),
-      signal: AbortSignal.timeout(30_000)
-    });
-    const result = await response.json().catch(() => ({}));
+    const generationRequest = {
+      systemInstruction: { parts: [{ text: systemInstruction }] },
+      contents,
+      generationConfig: { maxOutputTokens: 700, temperature: 0.4 }
+    };
+    const deadline = Date.now() + GEMINI_TOTAL_TIMEOUT_MS;
+    const attemptedModels = new Set();
+    let response;
+    let result;
+    let usedModel = "";
+
+    for (const model of GEMINI_MODEL_CANDIDATES) {
+      attemptedModels.add(model);
+      ({ response, result } = await generateWithModel(apiKey, model, generationRequest, deadline));
+      if (response.status === 404) {
+        console.warn("Gemini model returned 404; trying fallback:", model);
+        continue;
+      }
+      usedModel = model;
+      break;
+    }
+
+    if (response?.status === 404) {
+      const remainingMs = deadline - Date.now();
+      if (remainingMs <= 0) return respond(res, 504, { error: "Gemini model arama süresi doldu. Biraz sonra yeniden dene." });
+      const modelsResponse = await fetch(GEMINI_API_BASE, {
+        method: "GET",
+        // Keep the API key out of the URL and request logs.
+        headers: { "x-goog-api-key": apiKey },
+        signal: AbortSignal.timeout(Math.min(GEMINI_REQUEST_TIMEOUT_MS, remainingMs))
+      });
+      const modelsPayload = await modelsResponse.json().catch(() => ({}));
+      if (!modelsResponse.ok) {
+        console.error("Gemini models.list failed:", modelsResponse.status, modelsPayload?.error?.status || "provider_error");
+        return respond(res, 503, { error: "Gemini API anahtarına açık modeller listelenemedi. Google AI Studio erişimini kontrol et." });
+      }
+
+      const availableModels = discoverFlashModels(modelsPayload, attemptedModels);
+      usedModel = availableModels[0] || "";
+      if (!usedModel) {
+        console.error("No untried Gemini Flash model supports generateContent.");
+        return respond(res, 503, { error: "Bu Gemini API anahtarı için generateContent destekli Flash modeli bulunamadı." });
+      }
+      attemptedModels.add(usedModel);
+      ({ response, result } = await generateWithModel(apiKey, usedModel, generationRequest, deadline));
+    }
+
     if (!response.ok) {
       if (response.status === 429) return respond(res, 429, { error: "Gemini ücretsiz kullanım sınırına ulaşıldı. Biraz sonra yeniden dene; kota proje ve modele göre değişebilir." });
       if (response.status === 401 || response.status === 403) {
         console.error("Gemini API key rejected for Ekinvya AI.");
         return respond(res, 503, { error: "Gemini API anahtarı veya ücretsiz model erişimi doğrulanamadı. Google AI Studio ve Vercel ayarlarını kontrol et." });
       }
+      if (response.status === 404) {
+        console.error("Gemini generateContent model unavailable after fallback:", usedModel, result?.error?.status || "NOT_FOUND");
+        return respond(res, 503, { error: "Google model listesinde görünse de bu model üretim isteğini kabul etmedi. Google AI Studio model erişimini kontrol et." });
+      }
       console.error("Gemini generateContent failed:", response.status, result?.error?.status || "provider_error");
       return respond(res, 502, { error: "Gemini yanıtı şu anda alınamadı. Biraz sonra yeniden dene." });
     }
     const answer = extractText(result);
     if (!answer) return respond(res, 502, { error: "Gemini boş yanıt verdi. Mesajını kısaltıp yeniden dene." });
-    return respond(res, 200, { answer, reply: answer, model: GEMINI_MODEL });
+    return respond(res, 200, { answer, reply: answer, model: usedModel });
   } catch (error) {
     console.error("Ekinvya Gemini request failed:", error?.name || "network_error");
     return respond(res, 502, { error: "Gemini servisine ulaşılamadı. İnternet bağlantısını kontrol edip yeniden dene." });

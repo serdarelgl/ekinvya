@@ -478,6 +478,8 @@
       if (!response.ok) throw new Error(result.error || "Gemini yanıtı alınamadı.");
       const answer = String(result.answer || "").trim();
       if (!answer) throw new Error("Gemini boş yanıt verdi.");
+      const modelName = `Gemini ${String(result.model || "flash").replace(/^gemini-/i, "").replace(/-/g, " ").split(/\s+/).filter(Boolean).map(part => part[0].toUpperCase() + part.slice(1)).join(" ")}`;
+      setText("parcelAiModelBadge", modelName);
       pending.remove();
       appendAiMessage("assistant", answer);
       aiMessages.push(message, { role: "assistant", content: answer });
