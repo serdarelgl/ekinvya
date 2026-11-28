@@ -8,6 +8,26 @@ const quickQuestions = [
   "Yüklediğim yaprak fotoğrafında görülen belirtileri ihtiyatlı biçimde yorumla.",
 ];
 
+async function fetchAiWithTimeout(url, options) {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 25_000);
+  try {
+    const response = await fetch(url, { ...options, signal: controller.signal });
+    let result;
+    try { result = await response.json(); }
+    catch (error) {
+      if (controller.signal.aborted) throw error;
+      result = {};
+    }
+    return { response, result };
+  } catch (error) {
+    if (error?.name === "AbortError") throw new Error("AI yanıtı 25 saniyede alınamadı. Yeniden deneyin.");
+    throw error;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 function formatGeminiModelName(model) {
   const name = String(model || "").replace(/^gemini-/i, "").replace(/-/g, " ").trim()
     .split(/\s+/).filter(Boolean).map(part => part[0].toUpperCase() + part.slice(1)).join(" ");
@@ -144,7 +164,7 @@ export default function GeminiAiChat({ parcel, ndvi = null, weather = null }) {
       const accessToken = data?.session?.access_token;
       if (error || !accessToken) throw new Error("Oturum süresi dolmuş. Ekinvya hesabına yeniden giriş yap.");
       const messages = [...conversation.slice(-6), userMessage];
-      const response = await fetch("/api/ai-assistant", {
+      const { response, result } = await fetchAiWithTimeout("/api/ai-assistant", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
         body: JSON.stringify({
@@ -153,7 +173,6 @@ export default function GeminiAiChat({ parcel, ndvi = null, weather = null }) {
           image: image ? { mimeType: image.mimeType, data: image.data } : null,
         }),
       });
-      const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || "AI yanıtı alınamadı.");
       const answer = String(result.answer || result.reply || "").trim();
       if (!answer) throw new Error("AI boş yanıt verdi. Soruyu kısaltıp yeniden dene.");

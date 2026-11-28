@@ -370,6 +370,7 @@ function renderAiMessages(){
  list.scrollTop=list.scrollHeight;
 }
 function formatGeminiModelName(model){const name=String(model||"").replace(/^gemini-/i,"").replace(/-/g," ").trim().split(/\s+/).filter(Boolean).map(part=>part[0].toUpperCase()+part.slice(1)).join(" ");return name?`Gemini ${name}`:"Gemini Flash"}
+async function fetchAiWithTimeout(url,options){const controller=new AbortController(),timer=window.setTimeout(()=>controller.abort(),25000);try{const response=await fetch(url,{...options,signal:controller.signal});let result;try{result=await response.json()}catch(error){if(controller.signal.aborted)throw error;result={}}return{response,result}}catch(error){if(error?.name==="AbortError")throw new Error("AI yanıtı 25 saniyede alınamadı. Yeniden deneyin.");throw error}finally{window.clearTimeout(timer)}}
 function setAiStatus(message,state="ready"){$("aiStatus").textContent=message;$("aiStatus").dataset.state=state}
 $("aiForm").addEventListener("submit",async event=>{
  event.preventDefault();const content=$("aiPrompt").value.trim()||(selectedAiImage?"Bu bitki veya yaprak fotoğrafında görülen belirtileri ihtiyatlı biçimde yorumla.":"");if(!content)return;
@@ -381,8 +382,8 @@ $("aiForm").addEventListener("submit",async event=>{
   const {data:{session},error}=await client.auth.getSession();if(error||!session?.access_token)throw new Error("Oturum süresi dolmuş. Ekinvya hesabına yeniden giriş yap.");
   const messages=[...aiConversation.slice(-6),userMessage];
   const parcelContext=buildAiContext(selectedParcelId);
-  const response=await fetch("/api/ai-assistant",{method:"POST",headers:{"Content-Type":"application/json","Authorization":`Bearer ${session.access_token}`},body:JSON.stringify({messages,parcelContext,image:selectedAiImage?{mimeType:selectedAiImage.mimeType,data:selectedAiImage.data}:null})});
-  const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||"AI yanıtı alınamadı.");
+  const {response,result}=await fetchAiWithTimeout("/api/ai-assistant",{method:"POST",headers:{"Content-Type":"application/json","Authorization":`Bearer ${session.access_token}`},body:JSON.stringify({messages,parcelContext,image:selectedAiImage?{mimeType:selectedAiImage.mimeType,data:selectedAiImage.data}:null})});
+  if(!response.ok)throw new Error(result.error||"AI yanıtı alınamadı.");
   const answer=String(result.answer||result.reply||"").trim();if(!answer)throw new Error("AI boş yanıt verdi. Yeniden dene.");
   const modelName=formatGeminiModelName(result.model);$("aiModelName").textContent=`${modelName} · Ücretsiz katman`;
   aiConversation.push(userMessage,{role:"assistant",content:answer});aiDisplayMessages[aiDisplayMessages.length-1]={role:"assistant",content:answer};input.value="";$("aiCharacterCount").textContent="0 / 3000";clearAiImage();renderAiMessages();setAiStatus(`Yanıt hazır · ${modelName} · Saha koşullarını doğrula.`);

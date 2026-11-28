@@ -1,5 +1,23 @@
 (() => {
   const $ = id => document.getElementById(id);
+  const fetchAiWithTimeout = async (url, options) => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 25_000);
+    try {
+      const response = await fetch(url, { ...options, signal: controller.signal });
+      let result;
+      try { result = await response.json(); }
+      catch (error) {
+        if (controller.signal.aborted) throw error;
+        result = {};
+      }
+      return { response, result };
+    }
+    catch (error) {
+      if (error?.name === "AbortError") throw new Error("AI yanıtı 25 saniyede alınamadı. Yeniden deneyin.");
+      throw error;
+    } finally { window.clearTimeout(timer); }
+  };
   const weatherCache = new Map();
   const aiMessages = [];
   let selectedIndex = "NDVI";
@@ -469,12 +487,11 @@
       const { data: { session }, error } = await client.auth.getSession();
       if (error || !session?.access_token) throw new Error("Oturum süresi dolmuş. Yeniden giriş yap.");
       const message = { role: "user", content: prompt };
-      const response = await fetch("/api/ai-assistant", {
+      const { response, result } = await fetchAiWithTimeout("/api/ai-assistant", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": "Bearer " + session.access_token },
         body: JSON.stringify({ messages: [...aiMessages.slice(-6), message], context: parcelAiContext(field), image: selectedPhoto ? { mimeType: selectedPhoto.mimeType, data: selectedPhoto.data } : null })
       });
-      const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || "Gemini yanıtı alınamadı.");
       const answer = String(result.answer || "").trim();
       if (!answer) throw new Error("Gemini boş yanıt verdi.");
