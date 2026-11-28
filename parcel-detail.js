@@ -557,7 +557,9 @@
   });
   $("parcelBoundaryEditButton").addEventListener("click", () => {
     const field = selectedField();
-    if (field) window.openFieldDialog?.(String(field.id));
+    if (field && !window.ekinvyaOpenTarlaHaritaStudyosu?.({ mode: "edit", fieldId: field.id })) {
+      window.openFieldDialog?.(String(field.id));
+    }
   });
   document.querySelectorAll("[data-parcel-tab]").forEach(button => button.addEventListener("click", () => setParcelTab(button.dataset.parcelTab)));
   document.querySelectorAll("[data-parcel-index]").forEach(button => button.addEventListener("click", () => {

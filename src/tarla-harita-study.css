@@ -1,0 +1,41 @@
+/* Tailwind preflight, scoped to the map studio so the rest of Ekinvya is untouched. */
+#tarlaMapStudioMount *,
+#tarlaMapStudioMount *::before,
+#tarlaMapStudioMount *::after {
+  box-sizing: border-box;
+}
+
+#tarlaMapStudioMount button,
+#tarlaMapStudioMount input {
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+#tarlaMapStudioMount button {
+  cursor: pointer;
+}
+
+@tailwind components;
+@tailwind utilities;
+
+#tarlaMapStudioMount .leaflet-container {
+  width: 100%;
+  height: 100%;
+  font: inherit;
+}
+
+#tarlaMapStudioMount .leaflet-control-attribution {
+  font-size: 9px;
+}
+
+@media (max-width: 720px) {
+  #tarlaMapStudioMount > div > div {
+    max-height: 96vh;
+  }
+
+  #tarlaMapStudioMount .leaflet-container {
+    min-height: 45vh;
+  }
+}
