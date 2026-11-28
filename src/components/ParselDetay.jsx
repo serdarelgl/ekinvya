@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import GeminiAiChat from "./GeminiAiChat.jsx";
 import {
   ArrowLeft, Calendar, ChevronRight, CloudSun, Droplets, Layers,
   MapPin, Plus, Satellite, Sprout, Wallet,
@@ -222,9 +223,18 @@ export default function ParselDetay({ parcel, onBack }) {
             })}
           </div>}
           <p className="mt-4 text-xs text-slate-500">{Number.isFinite(ndvi) ? "NDVI, en son kaydedilmiş Sentinel‑2 gözleminden alınmıştır." : "NDVI değeri gösterilmesi için parsel sınırı ve gerçek Sentinel‑2 ölçümü gerekir. Tahmini değer kullanılmaz."}</p>
-          <div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={() => window.showView?.("weather")} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Hava durumunu aç</button><button type="button" onClick={() => window.showView?.("ai")} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">AI asistana danış</button></div>
+          <div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={() => window.showView?.("weather")} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Hava durumunu aç</button><button type="button" onClick={() => document.getElementById("parcelAiTitle")?.scrollIntoView({ behavior: "smooth", block: "start" })} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Bu parsele danış</button></div>
         </section>
       </div>
+      <GeminiAiChat
+        parcel={{ ...parcel, areaDecare: area, crop }}
+        ndvi={Number.isFinite(ndvi) ? {
+          value: ndvi,
+          source: ndviHistory.at(-1)?.source || "Sentinel-2 L2A",
+          observedAt: latestObservation?.from || latestObservation?.date || latestObservation?.queriedAt || ndviHistory.at(-1)?.queriedAt || null,
+        } : null}
+        weather={fieldWeather.status === "ready" ? fieldWeather.data : null}
+      />
     </div>
   );
 }

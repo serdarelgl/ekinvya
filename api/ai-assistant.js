@@ -1,4 +1,7 @@
-const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent";
+const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
+const configuredModel = process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
+const GEMINI_MODEL = /^gemini-[a-z0-9.-]+$/i.test(configuredModel) ? configuredModel : DEFAULT_GEMINI_MODEL;
+const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
 const recentRequests = new Map();
 
 function respond(res, status, payload) {
@@ -65,7 +68,11 @@ export default async function handler(req, res) {
   try { encodedBody = JSON.stringify(body); } catch { return respond(res, 400, { error: "Mesaj verisi okunamadı." }); }
   if (encodedBody.length > 1_900_000) return respond(res, 413, { error: "İstek çok büyük. Daha küçük bir fotoğraf veya kısa mesaj kullan." });
 
-  const messages = Array.isArray(body.messages) ? body.messages : [];
+  const messages = Array.isArray(body.messages)
+    ? body.messages
+    : typeof body.message === "string" && body.message.trim()
+      ? [{ role: "user", content: body.message.trim() }]
+      : [];
   if (!messages.length || messages.length > 8
     || messages.some((message, index) => !message || !["user", "assistant"].includes(message.role)
       || typeof message.content !== "string" || !message.content.trim() || message.content.length > 3000
@@ -75,16 +82,18 @@ export default async function handler(req, res) {
   }
 
   let contextText = "";
-  if (body.context !== undefined && body.context !== null) {
+  const parcelContext = body.parcelContext ?? body.context;
+  if (parcelContext !== undefined && parcelContext !== null) {
     try {
-      contextText = JSON.stringify(body.context);
+      contextText = JSON.stringify(parcelContext);
       if (contextText.length > 14_000) return respond(res, 413, { error: "Parsel özeti çok büyük. Daha az veri seçip yeniden dene." });
     } catch { return respond(res, 400, { error: "Parsel özeti okunamadı." }); }
   }
 
   let image = null;
-  if (body.image !== undefined && body.image !== null) {
-    const { mimeType, data } = body.image;
+  const imageInput = body.image ?? (body.imageBase64 ? { mimeType: body.mimeType, data: body.imageBase64 } : null);
+  if (imageInput !== undefined && imageInput !== null) {
+    const { mimeType, data } = imageInput;
     if (!/^image\/(jpeg|png|webp)$/.test(mimeType || "") || typeof data !== "string"
       || !/^[A-Za-z0-9+/]+={0,2}$/.test(data) || data.length > 1_500_000) {
       return respond(res, 400, { error: "Fotoğraf geçersiz veya çok büyük. JPEG, PNG ya da WebP formatında 1 MB'tan küçük görsel seç." });
@@ -123,7 +132,7 @@ export default async function handler(req, res) {
     }
     const answer = extractText(result);
     if (!answer) return respond(res, 502, { error: "Gemini boş yanıt verdi. Mesajını kısaltıp yeniden dene." });
-    return respond(res, 200, { answer, model: "gemini-3.8-flash" });
+    return respond(res, 200, { answer, reply: answer, model: GEMINI_MODEL });
   } catch (error) {
     console.error("Ekinvya Gemini request failed:", error?.name || "network_error");
     return respond(res, 502, { error: "Gemini servisine ulaşılamadı. İnternet bağlantısını kontrol edip yeniden dene." });

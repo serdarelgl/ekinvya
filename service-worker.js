@@ -1,4 +1,4 @@
-const CACHE_NAME = "ekinvya-shell-v13";
+const CACHE_NAME = "ekinvya-shell-v14";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -11,8 +11,8 @@ const APP_SHELL = [
   "./auth.js",
   "./supabase-config.js",
   "./cloud-storage.js",
-  "./assets/tarla-harita-study.css?v=20261128-parcel-ui-3",
-  "./assets/tarla-harita-study.js?v=20261128-parcel-ui-3",
+  "./assets/tarla-harita-study.css?v=20261128-ai-assistant-1",
+  "./assets/tarla-harita-study.js?v=20261128-ai-assistant-1",
   "./vendor/supabase.min.js",
   "./manifest.webmanifest",
   "./favicon.svg"

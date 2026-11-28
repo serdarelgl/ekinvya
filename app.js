@@ -322,16 +322,38 @@ function setOperations(a){try{localStorage.setItem(OPERATION_KEY,JSON.stringify(
 const aiConversation=[];
 const aiDisplayMessages=[];
 let selectedAiImage=null;
-function buildAiContext(){
- const fields=getFields(),costs=getCosts(),operations=getOperations(),seasonData=getSeasonData(),year=new Date().getFullYear();
- const byField=fields.slice(0,8).map(field=>{
-  const recentCosts=costs.filter(item=>String(item.fieldId)===String(field.id)).slice(-6).map(item=>({date:item.date,category:item.cat,description:String(item.desc||"").slice(0,80),amount:Number(item.amount)||0}));
-  const recentOperations=operations.filter(item=>String(item.fieldId)===String(field.id)).slice(-4).map(item=>({date:item.date,type:item.type,description:String(item.desc||"").slice(0,80),quantity:item.qty??null,unit:item.unit||null,cost:Number(item.cost)||0}));
-  const season=seasonData[`${field.id}_${year}`]||{};
-  const ndvi=(field.ndviHistory||[]).slice(0,1).map(record=>({queriedAt:record.queriedAt,source:record.source||"Sentinel-2 L2A",observations:(record.observations||[]).slice(-3).map(item=>({from:item.from,to:item.to,mean:item.mean,min:item.min,max:item.max,sampleCount:item.sampleCount}))}));
-  return{name:String(field.name||"Parsel").slice(0,60),areaDa:Number(field.area)||0,crop:String(field.crop||"").slice(0,40),location:String(field.location||"").slice(0,80),season:String(field.season||"").slice(0,30),soilNotes:String(field.notes||"").slice(0,100),seasonResults:{year,yieldKgDa:Number(season.yieldKgDa)||null,pricePerKg:Number(season.pricePerKg)||null,supportTry:Number(season.support)||null,otherRevenueTry:Number(season.otherRevenue)||null},recentNdvi:ndvi,recentCosts,recentOperations};
+function getAiParcels(){
+ const current=window.ekinvyaGetParcels?.();
+ const fields=Array.isArray(current)&&current.length?current:getFields();
+ return Array.isArray(fields)?fields:[];
+}
+function renderAiParcelOptions(){
+ const select=$("aiParcelSelect");if(!select)return;
+ const selected=select.value,parcels=getAiParcels();
+ select.replaceChildren(new Option("Genel danışma",""));
+ parcels.forEach((parcel,index)=>{
+  const id=String(parcel.id??parcel.parcel_id??parcel.uuid??`parcel-${index}`);
+  const area=Number(String(parcel.areaDecare??parcel.area_decare??parcel.area_dekar??parcel.area??"").replace(",","."));
+  const name=String(parcel.name||parcel.parcel_name||parcel.title||`Parsel ${index+1}`);
+  select.add(new Option(`${name}${area>0?` · ${area.toLocaleString("tr-TR")} da`:""}`,id));
  });
- return{generatedAt:new Date().toISOString(),summary:{parcelCount:fields.length,totalAreaDa:Number(fields.reduce((sum,item)=>sum+(Number(item.area)||0),0).toFixed(2)),costRecords:costs.length},fields:byField,omittedParcels:Math.max(0,fields.length-byField.length)};
+ select.value=parcels.some(parcel=>String(parcel.id??parcel.parcel_id??parcel.uuid)==selected)?selected:"";
+}
+window.addEventListener("ekinvya:fields-updated",renderAiParcelOptions);
+window.addEventListener("ekinvya:parcels-updated",renderAiParcelOptions);
+renderAiParcelOptions();
+function buildAiContext(parcelId){
+ if(!parcelId)return null;
+ const field=getAiParcels().find((parcel,index)=>String(parcel.id??parcel.parcel_id??parcel.uuid??`parcel-${index}`)===String(parcelId));
+ if(!field)return null;
+ const history=Array.isArray(field.ndviHistory)?field.ndviHistory:[];
+ const observations=history.flatMap(batch=>Array.isArray(batch.observations)?batch.observations:[]);
+ const lastObservation=observations.at(-1);
+ const ndviValue=Number(lastObservation?.indices?.NDVI?.mean??lastObservation?.NDVI?.mean??lastObservation?.mean);
+ return{
+  parcel:{name:String(field.name||field.parcel_name||field.title||"Parsel").slice(0,80),areaDecare:Number(String(field.areaDecare??field.area_decare??field.area_dekar??field.area??"").replace(",","."))||null,crop:String(field.crop||field.crop_type||field.product||"").slice(0,60)||null,plantingDate:field.plantingDate||field.planting_date||field.sowing_date||null,location:String(field.location||field.village||field.neighborhood||field.mahalle||"").slice(0,100)||null,soilType:field.soilType||field.soil_type||null,farmingType:field.farmingType||field.farming_type||null,season:field.season||field.season_year||null},
+  ndvi:Number.isFinite(ndviValue)?{value:ndviValue,source:lastObservation?.source||history.at(-1)?.source||"Sentinel-2 L2A",observedAt:lastObservation?.from||lastObservation?.date||lastObservation?.queriedAt||history.at(-1)?.queriedAt||null}:null
+ };
 }
 function renderAiMessages(){
  const list=$("aiMessages");list.replaceChildren();
@@ -344,25 +366,26 @@ function renderAiMessages(){
   [["Haftalık işlerim","Parsellerime ve kayıtlı sezon bilgilerine göre bu hafta hangi işleri kontrol etmeliyim?"],["NDVI yorumla","Son NDVI ölçümlerimi, ölçüm tarihini belirterek dikkatli şekilde yorumla."],["Maliyet özeti","Kayıtlı giderlerimi parsellerime göre özetle; eksik olabilecek maliyet kalemlerini sor." ]].forEach(([label,prompt])=>{const button=document.createElement("button");button.type="button";button.className="ai-suggestion";button.dataset.aiPrompt=prompt;button.textContent=label;suggestions.append(button)});
   welcome.append(mark,title,copy,suggestions);list.append(welcome);return;
  }
- aiDisplayMessages.forEach(message=>{const article=document.createElement("article");article.className=`ai-message ${message.role}${message.pending?" pending":""}`;const label=document.createElement("span");label.className="ai-message-label";label.textContent=message.role==="user"?"Sen":"Ekinvya AI";const bubble=document.createElement("div");bubble.className="ai-message-bubble";bubble.textContent=message.content;article.append(label,bubble);list.append(article)});
+ aiDisplayMessages.forEach(message=>{const article=document.createElement("article");article.className=`ai-message ${message.role}${message.pending?" pending":""}`;const label=document.createElement("span");label.className="ai-message-label";label.textContent=message.role==="user"?"Sen":"Ekinvya AI";const bubble=document.createElement("div");bubble.className="ai-message-bubble";bubble.textContent=message.pending?"Gemini yanıt hazırlıyor…":message.content;if(message.pending){const dots=document.createElement("span");dots.className="ai-loading-dots";dots.setAttribute("aria-hidden","true");dots.innerHTML="<i></i><i></i><i></i>";bubble.prepend(dots)}article.append(label,bubble);list.append(article)});
  list.scrollTop=list.scrollHeight;
 }
 function setAiStatus(message,state="ready"){$("aiStatus").textContent=message;$("aiStatus").dataset.state=state}
 $("aiForm").addEventListener("submit",async event=>{
- event.preventDefault();const content=$("aiPrompt").value.trim();if(!content)return;
+ event.preventDefault();const content=$("aiPrompt").value.trim()||(selectedAiImage?"Bu bitki veya yaprak fotoğrafında görülen belirtileri ihtiyatlı biçimde yorumla.":"");if(!content)return;
+ const selectedParcelId=$("aiParcelSelect").value;
  const button=$("aiSendButton"),input=$("aiPrompt"),userMessage={role:"user",content},pendingMessage={role:"assistant",content:"Yanıt hazırlanıyor…",pending:true};
- aiDisplayMessages.push(userMessage,pendingMessage);renderAiMessages();setAiStatus("Gemini ücretsiz kota üzerinden yanıt hazırlıyor…","busy");button.disabled=true;input.disabled=true;
+ aiDisplayMessages.push(userMessage,pendingMessage);renderAiMessages();setAiStatus("Gemini 2.5 Flash yanıt hazırlıyor…","busy");button.disabled=true;input.disabled=true;$("aiParcelSelect").disabled=true;
  try{
   const client=window.ekinvyaSupabaseClient;if(!client)throw new Error("Ekinvya oturum bağlantısı bulunamadı. Yeniden giriş yap.");
   const {data:{session},error}=await client.auth.getSession();if(error||!session?.access_token)throw new Error("Oturum süresi dolmuş. Ekinvya hesabına yeniden giriş yap.");
-  const messages=[...aiConversation.slice(-2),userMessage];
-  const context=$("aiIncludeContext").checked?buildAiContext():null;
-  const response=await fetch("/api/ai-assistant",{method:"POST",headers:{"Content-Type":"application/json","Authorization":`Bearer ${session.access_token}`},body:JSON.stringify({messages,context,image:selectedAiImage?{mimeType:selectedAiImage.mimeType,data:selectedAiImage.data}:null})});
+  const messages=[...aiConversation.slice(-6),userMessage];
+  const parcelContext=buildAiContext(selectedParcelId);
+  const response=await fetch("/api/ai-assistant",{method:"POST",headers:{"Content-Type":"application/json","Authorization":`Bearer ${session.access_token}`},body:JSON.stringify({messages,parcelContext,image:selectedAiImage?{mimeType:selectedAiImage.mimeType,data:selectedAiImage.data}:null})});
   const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||"AI yanıtı alınamadı.");
-  const answer=String(result.answer||"").trim();if(!answer)throw new Error("AI boş yanıt verdi. Yeniden dene.");
-  aiConversation.push(userMessage,{role:"assistant",content:answer});aiDisplayMessages[aiDisplayMessages.length-1]={role:"assistant",content:answer};input.value="";$("aiCharacterCount").textContent="0 / 3000";clearAiImage();renderAiMessages();setAiStatus("Yanıt hazır · Ücretsiz Gemini kotası sınırlıdır; saha koşullarını doğrula.");
+  const answer=String(result.answer||result.reply||"").trim();if(!answer)throw new Error("AI boş yanıt verdi. Yeniden dene.");
+  aiConversation.push(userMessage,{role:"assistant",content:answer});aiDisplayMessages[aiDisplayMessages.length-1]={role:"assistant",content:answer};input.value="";$("aiCharacterCount").textContent="0 / 3000";clearAiImage();renderAiMessages();setAiStatus(`Yanıt hazır · ${result.model||"Gemini"} · Saha koşullarını doğrula.`);
  }catch(error){aiDisplayMessages[aiDisplayMessages.length-1]={role:"assistant",content:"Yanıt alınamadı. Hata ayrıntısı aşağıda."};renderAiMessages();setAiStatus(error.message||"AI servisine ulaşılamadı.","error")}
- finally{button.disabled=false;input.disabled=false;input.focus()}
+ finally{button.disabled=false;input.disabled=false;$("aiParcelSelect").disabled=false;input.focus()}
 });
 $("aiPrompt").addEventListener("input",()=>{$("aiCharacterCount").textContent=`${$("aiPrompt").value.length} / 3000`});
 function clearAiImage(){if(selectedAiImage?.preview)URL.revokeObjectURL(selectedAiImage.preview);selectedAiImage=null;$("aiImageInput").value="";$("aiImagePreview").hidden=true;$("aiImageThumb").removeAttribute("src");$("aiImageName").textContent=""}

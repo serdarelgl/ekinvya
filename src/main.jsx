@@ -151,6 +151,12 @@ function ParsellerimApp() {
     return () => { delete window.ekinvyaShowParcelDetail; };
   }, [parcels]);
 
+  useEffect(() => {
+    window.ekinvyaGetParcels = () => parcels;
+    window.dispatchEvent(new CustomEvent("ekinvya:parcels-updated"));
+    return () => { delete window.ekinvyaGetParcels; };
+  }, [parcels]);
+
   const openCreateModal = () => {
     const opened = window.ekinvyaOpenTarlaHaritaStudyosu?.();
     if (!opened) window.openFieldDialog?.("new");
