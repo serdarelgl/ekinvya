@@ -139,7 +139,7 @@ export default async function handler(req, res) {
         resy: 10
       },
       calculations: {
-        ndvi: { histograms: { NDVI: { nBins: 100, lowEdge: -1, highEdge: 1 } } }
+        ndvi: { histograms: { NDVI: { nBins: 110, lowEdge: -1.1, highEdge: 1.1 } } }
       }
     };
     const response = await fetch(STATISTICS_URL, {
