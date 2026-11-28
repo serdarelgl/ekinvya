@@ -139,7 +139,7 @@ export default async function handler(req, res) {
         resy: 10
       },
       calculations: {
-        ndvi: { histograms: { NDVI: { bins: [-1, 0.2, 0.5, 1] } } }
+        ndvi: { histograms: { NDVI: { nBins: 100, lowEdge: -1, highEdge: 1 } } }
       }
     };
     const response = await fetch(STATISTICS_URL, {
@@ -174,9 +174,13 @@ export default async function handler(req, res) {
       const histogram = ndviBand?.histogram;
       const bins = Array.isArray(histogram?.bins) ? histogram.bins : [];
       const distribution = bins.length >= 3 ? {
-        low: (Number(histogram.underflowCount) || 0) + (Number(bins[0]?.count) || 0),
-        developing: Number(bins[1]?.count) || 0,
-        dense: (Number(bins[2]?.count) || 0) + (Number(histogram.overflowCount) || 0),
+        low: (Number(histogram.underflowCount) || 0) + bins.reduce((sum, bin) =>
+          Number(bin.highEdge) <= 0.2 + 1e-9 ? sum + (Number(bin.count) || 0) : sum, 0),
+        developing: bins.reduce((sum, bin) =>
+          Number(bin.lowEdge) >= 0.2 - 1e-9 && Number(bin.highEdge) <= 0.5 + 1e-9
+            ? sum + (Number(bin.count) || 0) : sum, 0),
+        dense: (Number(histogram.overflowCount) || 0) + bins.reduce((sum, bin) =>
+          Number(bin.lowEdge) >= 0.5 - 1e-9 ? sum + (Number(bin.count) || 0) : sum, 0),
         sampleCount: ndvi.sampleCount
       } : null;
       return [{
