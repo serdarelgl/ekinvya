@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import TarlaHaritaStudyosu from "./components/TarlaHaritaStudyosu.jsx";
 import Parsellerim from "./components/Parsellerim.jsx";
@@ -52,11 +52,17 @@ function mergeParcels(primary, secondary) {
 
 function ParsellerimApp() {
   const [parcels, setParcels] = useState([]);
-  const [selectedParcel, setSelectedParcel] = useState(null);
+  const [selectedParcelId, setSelectedParcelId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [dataNotice, setDataNotice] = useState("");
   const source = useRef("legacy");
   const request = useRef(0);
+
+  useLayoutEffect(() => {
+    const fallback = document.getElementById("legacyParcelInventory");
+    if (fallback) fallback.hidden = true;
+    return () => { if (fallback) fallback.hidden = false; };
+  }, []);
 
   const refreshForUser = useCallback(async userId => {
     const currentRequest = ++request.current;
@@ -116,8 +122,8 @@ function ParsellerimApp() {
       const fields = (window.ekinvyaGetFields?.() || []).map(normalizeParcel);
       setParcels(current => source.current === "table" ? mergeParcels(current, fields) : fields);
     };
-    const onViewChanged = event => {
-      if (event.detail?.view !== "parcelDetail") setSelectedParcel(null);
+    const onViewChanged = () => {
+      setSelectedParcelId(null);
     };
     window.addEventListener("ekinvya:fields-updated", onFieldsUpdated);
     window.addEventListener("ekinvya:view-changed", onViewChanged);
@@ -130,19 +136,39 @@ function ParsellerimApp() {
     };
   }, [refreshForUser]);
 
+  useEffect(() => {
+    window.ekinvyaShowParcelDetail = parcelOrId => {
+      const field = parcelOrId && typeof parcelOrId === "object"
+        ? normalizeParcel(parcelOrId)
+        : parcels.find(parcel => String(parcel.id) === String(parcelOrId))
+          || (window.ekinvyaGetFields?.() || []).map(normalizeParcel).find(parcel => String(parcel.id) === String(parcelOrId));
+      if (!field) return false;
+      window.ekinvyaSelectedParcelId = String(field.id);
+      window.ekinvyaSelectedParcelData = field;
+      setSelectedParcelId(String(field.id));
+      return true;
+    };
+    return () => { delete window.ekinvyaShowParcelDetail; };
+  }, [parcels]);
+
   const openCreateModal = () => {
     const opened = window.ekinvyaOpenTarlaHaritaStudyosu?.();
     if (!opened) window.openFieldDialog?.("new");
   };
 
-  if (selectedParcel) return <ParselDetay parcel={selectedParcel} />;
+  const selectedParcel = parcels.find(parcel => String(parcel.id) === String(selectedParcelId));
+  if (selectedParcel) return <ParselDetay parcel={selectedParcel} onBack={() => setSelectedParcelId(null)} />;
   return (
     <>
       {dataNotice && <p className="mb-3 text-xs text-slate-500" role="status">{dataNotice}</p>}
       <Parsellerim
         parcels={parcels}
         loading={loading}
-        onSelectParcel={parcel => setSelectedParcel(parcel)}
+        onSelectParcel={parcel => {
+          window.ekinvyaSelectedParcelId = String(parcel.id);
+          window.ekinvyaSelectedParcelData = parcel;
+          setSelectedParcelId(String(parcel.id));
+        }}
         onOpenCreateModal={openCreateModal}
       />
     </>
@@ -172,11 +198,11 @@ function TarlaHaritaStudyosuController() {
   const [context, setContext] = useState(null);
 
   useEffect(() => {
-    window.ekinvyaOpenTarlaHaritaStudyosu = ({ mode = "new", fieldId = null } = {}) => {
+    window.ekinvyaOpenTarlaHaritaStudyosu = ({ mode = "new", fieldId = null, initialGeometry = null } = {}) => {
       if (mode === "edit") {
         const field = (window.ekinvyaGetFields?.() || []).find(item => String(item.id) === String(fieldId));
         if (!field) return false;
-        const geometry = field.geometry;
+        const geometry = initialGeometry || window.ekinvyaFieldMap?.getPendingGeometry?.(fieldId)?.geometry || field.geometry;
         const polygon = geometry?.type === "Polygon" ? geometry.coordinates : null;
         if (geometry && (!polygon || polygon.length !== 1 || !Array.isArray(polygon[0]))) {
           window.toast?.("Bu sınır birden fazla parçadan veya iç halkadan oluşuyor. Kayıp olmaması için mevcut sınır düzenleyiciyi açıyorum.");
@@ -195,7 +221,14 @@ function TarlaHaritaStudyosuController() {
         });
         return true;
       }
-      setContext({ mode: "new", fieldId: null, initialPoints: [], initialCenter: [40.978, 27.511] });
+      const geometry = initialGeometry || window.ekinvyaFieldMap?.getDraftGeometry?.();
+      const polygon = geometry?.type === "Polygon" ? geometry.coordinates : null;
+      const ring = polygon?.[0] || [];
+      const openRing = ring.length > 1 && ring[0][0] === ring.at(-1)[0] && ring[0][1] === ring.at(-1)[1]
+        ? ring.slice(0, -1)
+        : ring;
+      const center = window.ekinvyaFieldMap?.getSelectedPoint?.();
+      setContext({ mode: "new", fieldId: null, initialPoints: openRing.map(([lng, lat]) => ({ lat: Number(lat), lng: Number(lng) })), initialCenter: center ? [center.lat, center.lng] : [40.978, 27.511] });
       return true;
     };
     return () => { delete window.ekinvyaOpenTarlaHaritaStudyosu; };
@@ -209,12 +242,13 @@ function TarlaHaritaStudyosuController() {
     }
 
     if (context.mode === "new") {
-      window.showView?.("fields");
-      window.openFieldDialog?.("new");
+      if (!document.getElementById("view-fields")?.classList.contains("active")) window.showView?.("fields");
+      if (document.getElementById("fieldDialog")?.hidden !== false) window.openFieldDialog?.("new");
       const geometry = polygonGeometry(selection);
       if (geometry) window.ekinvyaFieldMap?.setDraftGeometry(geometry, Number(selection.areaDecare), center);
       else window.ekinvyaFieldMap?.setDraftPoint(center);
       setCenterInputs(center);
+      if (geometry) window.showFieldBoundarySummary?.(true, Number(selection.areaDecare));
       window.toast?.(geometry
         ? "Alan, sınır ve koordinatlar parsel formuna aktarıldı. Bilgileri tamamlayıp kaydet."
         : "Konum koordinatları forma aktarıldı. Alanı parsel formunda girip kaydet.");
@@ -223,11 +257,14 @@ function TarlaHaritaStudyosuController() {
 
     const geometry = polygonGeometry(selection);
     if (!geometry) throw new Error("Parsel sınırı için en az üç köşeli bir poligon çizin.");
-    window.openFieldDialog?.(context.fieldId, true);
+    if (!document.getElementById("view-fields")?.classList.contains("active")) window.showView?.("fields");
+    if (document.getElementById("fieldDialog")?.hidden !== false) window.openFieldDialog?.(context.fieldId, true);
     window.ekinvyaFieldMap?.previewFieldGeometry?.(context.fieldId, geometry, Number(selection.areaDecare), center);
     setCenterInputs(center);
     const area = document.getElementById("fieldArea");
     if (area) area.value = Number(selection.areaDecare).toFixed(2);
+    const fieldName = window.ekinvyaGetFields?.().find(item => String(item.id) === String(context.fieldId))?.name || "";
+    window.showFieldBoundarySummary?.(true, Number(selection.areaDecare), fieldName);
     window.toast?.("Yeni sınır, alan ve koordinatlar parsel formuna aktarıldı. Kaydettiğinde bulutla eşitlenir.");
   };
 

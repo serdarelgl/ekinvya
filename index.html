@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Ekinvya | Akıllı Tarım Asistanı</title>
 <link rel="stylesheet" href="./styles.css">
-<link rel="stylesheet" href="./assets/tarla-harita-study.css">
+<link rel="stylesheet" href="./assets/tarla-harita-study.css?v=20261128-parcel-ui-2">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css" crossorigin="">
 </head>
@@ -96,7 +96,7 @@
 </section>
   <section class="view" id="view-fields">
     <div id="reactParsellerimRoot"></div>
-    <div id="legacyParcelInventory" hidden>
+    <div id="legacyParcelInventory">
     <div class="heading field-inventory-heading"><div><div class="eyebrow">PARSEL ENVANTERİ</div><h1>Parsellerim</h1><p>Tarlalarını, ekili ürünleri ve uydu sınırlarını tek yerden takip et.</p></div><button class="primary" id="openFieldDialog" type="button"><span aria-hidden="true">＋</span> Yeni Parsel Ekle</button></div>
     <div class="field-kpis" aria-label="Parsel özeti">
       <article class="field-kpi"><span>TOPLAM PARSEL</span><strong id="fieldCountTag">0</strong><small id="fieldCountStatus">Hesabına kayıtlı</small></article>
@@ -114,7 +114,10 @@
     <div id="fieldDialog" class="field-dialog-backdrop" hidden>
       <section class="field-dialog" role="dialog" aria-modal="true" aria-labelledby="fieldDialogTitle" tabindex="-1">
         <header class="field-dialog-head"><div><div class="eyebrow">PARSEL KAYDI</div><h2 id="fieldDialogTitle">Yeni parsel ekle</h2><p>Bilgileri gir, sınırı çiz; kayıt hesabınla bulutta eşitlenir.</p></div><button class="icon-button" id="closeFieldDialog" type="button" aria-label="Pencereyi kapat">×</button></header>
-        <section class="panel field-map-panel" aria-labelledby="boundaryHeading">
+        <section class="panel field-boundary-summary" id="fieldBoundarySummary" hidden aria-labelledby="fieldBoundarySummaryTitle">
+          <div class="panelhead"><div><div class="eyebrow">PARSEL SINIRI</div><h3 id="fieldBoundarySummaryTitle">Harita sınırı hazır</h3><p id="fieldBoundarySummaryText">Sınır harita stüdyosunda çizildi ve forma aktarıldı.</p></div><button class="secondary" id="editDraftBoundaryButton" type="button">Sınırı düzenle</button></div>
+        </section>
+        <section class="panel field-map-panel" id="fieldMapPanel" aria-labelledby="boundaryHeading">
           <div class="panelhead"><div><div class="eyebrow">SENTINEL‑2 · PARSEL SINIRI</div><h3 id="boundaryHeading">Haritada tarla sınırını çiz</h3><p>Alan poligondan yaklaşık hesaplanır. Yeni parsel kaydında GeoJSON sınırı da saklanır.</p></div><span class="tag">10 M UYDU VERİSİ</span></div>
           <div class="field-map-tools">
             <div class="field"><label for="boundaryFieldSelect">Sınır seçimi</label><select id="boundaryFieldSelect"><option value="new">Yeni parsel formuna bağla</option></select></div>
@@ -411,6 +414,6 @@
 <script src="./field-map.js" defer></script>
 <script src="./parcel-detail.js" defer></script>
 <script src="./auth.js" defer></script>
-<script src="./assets/tarla-harita-study.js" defer></script>
+<script src="./assets/tarla-harita-study.js?v=20261128-parcel-ui-2" defer></script>
 </body>
 </html>

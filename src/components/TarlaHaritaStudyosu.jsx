@@ -126,6 +126,8 @@ export default function TarlaHaritaStudyosu({
     const map = L.map(mapContainerRef.current, {
       center: initialCenter,
       zoom: 14,
+      maxZoom: 22,
+      scrollWheelZoom: true,
       zoomControl: false,
     });
 
@@ -135,13 +137,13 @@ export default function TarlaHaritaStudyosu({
     // Esri Uydu Katmanı
     L.tileLayer(
       'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-      { maxZoom: 19, attribution: 'Esri World Imagery' }
+      { maxNativeZoom: 19, maxZoom: 22, attribution: 'Esri World Imagery' }
     ).addTo(map);
 
     // Hibrit Yol & Yerleşim İsimleri Katmanı
     const labelsLayer = L.tileLayer(
       'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
-      { maxZoom: 19 }
+      { maxNativeZoom: 19, maxZoom: 22 }
     ).addTo(map);
     hybridLayerRef.current = labelsLayer;
 

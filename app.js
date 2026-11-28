@@ -154,13 +154,18 @@ $("fieldSearchInput").addEventListener("input",renderFields);
 $("fieldCropFilter").addEventListener("change",renderFields);
 $("fieldSeasonFilter").addEventListener("change",renderFields);
 let fieldDialogOpener=null,fieldDialogEditId=null;
+function showFieldBoundarySummary(show,areaValue=null,fieldName=""){
+ const mapPanel=$("fieldMapPanel"),summary=$("fieldBoundarySummary");if(!mapPanel||!summary)return;
+ mapPanel.hidden=Boolean(show);summary.hidden=!show;
+ if(show){const area=num(areaValue??$("fieldArea").value);$("fieldBoundarySummaryTitle").textContent=fieldName?`${fieldName} · sınır hazır`:"Harita sınırı hazır";$("fieldBoundarySummaryText").textContent=area>0?`Parsel sınırı formda kayıtlı · ${fmt(area)} da. Yeniden çizmek için düzenle düğmesini kullan.`:"Parsel sınırı forma aktarıldı. Kaydettiğinde hesapla eşitlenecek."}
+}
 function openFieldDialog(fieldId="new",editDetails=false){
  const dialog=$("fieldDialog"),selector=$("boundaryFieldSelect"),form=$("fieldForm"),isNew=String(fieldId)==="new",field=getFields().find(row=>String(row.id)===String(fieldId));
  fieldDialogEditId=!isNew&&editDetails?String(fieldId):null;
  fieldDialogOpener=document.activeElement;
- dialog.hidden=false;document.body.classList.add("field-dialog-open");
+  dialog.hidden=false;document.body.classList.add("field-dialog-open");showFieldBoundarySummary(false);
  if(isNew){form.reset();window.ekinvyaFieldMap?.clearDraft();$("fieldDialogTitle").textContent="Yeni parsel ekle"}
- else if(field&&editDetails){const center=field.center||geometryCenter(field.geometry);$("fieldName").value=field.name||"";$("fieldArea").value=field.area??"";$("fieldLatitude").value=center?.lat??"";$("fieldLongitude").value=center?.lng??"";$("fieldAda").value=field.ada||"";$("fieldParsel").value=field.parsel||"";$("fieldCrop").value=field.crop||"";$("fieldLocation").value=field.location||"";$("fieldSoilType").value=field.soilType||"";$("fieldFarmingType").value=field.farmingType||"";$("fieldPlantingDate").value=field.plantingDate||"";$("fieldSeason").value=field.season||"2026/2027";$("fieldNotes").value=field.notes||"";$("fieldDialogTitle").textContent=`${field.name} · parsel bilgileri`}
+  else if(field&&editDetails){const center=field.center||geometryCenter(field.geometry);$("fieldName").value=field.name||"";$("fieldArea").value=field.area??"";$("fieldLatitude").value=center?.lat??"";$("fieldLongitude").value=center?.lng??"";$("fieldAda").value=field.ada||"";$("fieldParsel").value=field.parsel||"";$("fieldCrop").value=field.crop||"";$("fieldLocation").value=field.location||"";$("fieldSoilType").value=field.soilType||"";$("fieldFarmingType").value=field.farmingType||"";$("fieldPlantingDate").value=field.plantingDate||"";$("fieldSeason").value=field.season||"2026/2027";$("fieldNotes").value=field.notes||"";$("fieldDialogTitle").textContent=`${field.name} · parsel bilgileri`;showFieldBoundarySummary(Boolean(field.geometry),field.area,field.name)}
  window.ekinvyaFieldMap?.init();window.ekinvyaFieldMap?.refreshSelect();
  if(selector)selector.value=isNew?"new":String(fieldId);
  window.ekinvyaFieldMap?.selectField(isNew?"new":String(fieldId));
@@ -178,6 +183,12 @@ function closeFieldDialog(){
 }
 $("openFieldDialog").addEventListener("click",()=>{if(!window.ekinvyaOpenTarlaHaritaStudyosu?.())openFieldDialog()});
 $("closeFieldDialog").addEventListener("click",closeFieldDialog);
+$("editDraftBoundaryButton").addEventListener("click",()=>{
+ const fieldId=$("boundaryFieldSelect").value,existing=fieldId&&fieldId!=="new";
+ const initialGeometry=existing?window.ekinvyaFieldMap?.getPendingGeometry?.(fieldId)?.geometry:window.ekinvyaFieldMap?.getDraftGeometry?.();
+ const opened=window.ekinvyaOpenTarlaHaritaStudyosu?.(existing?{mode:"edit",fieldId,initialGeometry}:{mode:"new",initialGeometry});
+ if(!opened){showFieldBoundarySummary(false);window.ekinvyaFieldMap?.resize()}
+});
 $("fieldDialog").addEventListener("click",event=>{if(event.target===$("fieldDialog"))closeFieldDialog()});
 $("fieldDialog").querySelector(".field-dialog").addEventListener("keydown",event=>{
  if(event.key==="Escape"){event.preventDefault();closeFieldDialog();return}
@@ -196,9 +207,9 @@ $("fieldForm").addEventListener("reset",()=>window.setTimeout(()=>{if(!fieldDial
 $("fieldsList").addEventListener("click",event=>{
  const button=event.target.closest("[data-field-action]");if(!button)return;
  const id=button.dataset.fieldId,action=button.dataset.fieldAction;
- if(action==="focus")focusField(id);else if(action==="detail")window.openParcelDetail?.(id);else if(action==="draw")drawFieldBoundary(id);else if(action==="ndvi")showNdvi(id);else if(action==="npk")useFieldForNpk(id);else if(action==="cost")window.ekinvyaOpenFarmCostDialog?.(id);else if(action==="delete")deleteField(id);
+ if(action==="focus")focusField(id);else if(action==="detail"){if(!window.ekinvyaShowParcelDetail?.(id))window.openParcelDetail?.(id)}else if(action==="draw")drawFieldBoundary(id);else if(action==="ndvi")showNdvi(id);else if(action==="npk")useFieldForNpk(id);else if(action==="cost")window.ekinvyaOpenFarmCostDialog?.(id);else if(action==="delete")deleteField(id);
 });
-$("dashboardFields").addEventListener("click",event=>{const button=event.target.closest("[data-dashboard-field]");if(button)focusField(button.dataset.dashboardField)});
+$("dashboardFields").addEventListener("click",event=>{const button=event.target.closest("[data-dashboard-field]");if(button&&!window.ekinvyaShowParcelDetail?.(button.dataset.dashboardField))focusField(button.dataset.dashboardField)});
 $("fieldForm").addEventListener("submit",async e=>{
  e.preventDefault();
  const name=$("fieldName").value.trim(),area=num($("fieldArea").value);
@@ -259,7 +270,8 @@ $("priceBody").addEventListener("input",e=>{const tr=e.target.closest("tr");if(!
 $("saveScen").addEventListener("click",()=>{const d=calc();if(!(d.area>0)||!d.rows.length){toast("Önce NPK hesabını yap.");return}const a=getScen();a.push({id:Date.now(),name:$("scenName").value.trim()||`Senaryo ${a.length+1}`,plant:d.plant,area:d.area,rows:d.rows,N:d.N,P:d.P,K:d.K,total:d.total});if(setScen(a)){$("scenName").value="";renderCostResults();toast("Senaryo kaydedildi.")}});
 const COST_KEY="tarla360_costs_v1",CATS=["Taban gübresi","Üst gübre","Yaprak gübresi","İlaç (genel)","Herbisit","Fungisit","İnsektisit","Tohum","Mazot / Yakıt","İşçilik","Sulama","Kira","Makine / Hizmet","Nakliye","Diğer"];
 function getCosts(){try{return JSON.parse(localStorage.getItem(COST_KEY)||"[]")}catch(e){return[]}}
-function setCosts(a){try{localStorage.setItem(COST_KEY,JSON.stringify(a));window.ekinvyaCloud?.queueSave();return true}catch(e){toast("Maliyet kaydedilemedi. Tarayıcı depolamasını kontrol et.");return false}}
+window.ekinvyaGetCosts=getCosts;
+function setCosts(a){try{localStorage.setItem(COST_KEY,JSON.stringify(a));window.ekinvyaCloud?.queueSave();window.dispatchEvent(new CustomEvent("ekinvya:costs-updated"));return true}catch(e){toast("Maliyet kaydedilemedi. Tarayıcı depolamasını kontrol et.");return false}}
 let curField=null,selYear=new Date().getFullYear();
 const yearOf=d=>parseInt(String(d).slice(0,4))||0;
 const money=v=>`${fmt(v)} ₺`;
@@ -442,7 +454,7 @@ $("operationForm").addEventListener("submit",e=>{
 $("seasonFieldForm").addEventListener("submit",e=>{e.preventDefault();const name=$("sfName").value.trim(),area=num($("sfArea").value);if(!name||!(area>0)){toast("Tarla adı ve dekar zorunludur.");return}const a=getFields(),id=Date.now();a.unshift({id,name,area,ada:$("sfAda").value.trim(),parsel:$("sfParsel").value.trim(),crop:"",location:"",season:"",notes:"",createdAt:new Date().toISOString()});if(setFields(a)){$("seasonFieldForm").reset();renderFields();openField(id);toast("Tarla kaydedildi. Şimdi maliyetleri girebilirsin.")}});
 $("costForm").addEventListener("submit",e=>{e.preventDefault();const amount=num($("cAmt").value),date=$("cDate").value;if(!(amount>0)||!date){toast("Tarih ve geçerli bir tutar gir.");return}const a=getCosts();a.push({id:Date.now(),fieldId:curField,date,cat:$("cCat").value,desc:$("cDesc").value.trim(),amount});if(setCosts(a)){selYear=yearOf(date);$("cAmt").value="";$("cDesc").value="";renderSeason();toast("Maliyet eklendi.")}});
 $("npkCostBtn").addEventListener("click",()=>{const f=getFields().find(x=>x.id===curField),c=costOf(calc());if(!f||c.per==null){toast("Önce NPK hesabı yap ve Maliyet & fiyatlar bölümünde gübre fiyatlarını gir.");return}const a=getCosts(),date=$("cDate").value||todayStr();a.push({id:Date.now(),fieldId:f.id,date,cat:"Gübre",desc:`NPK hesabı (${fmt(c.per)} ₺/da)`,amount:c.per*f.area});if(setCosts(a)){selYear=yearOf(date);renderSeason();toast("Gübre maliyeti eklendi.")}});
- window.ekinvyaRefreshData = function(){renderSaves();renderFields();renderCost();renderSeason();window.dispatchEvent(new CustomEvent("ekinvya:fields-updated"))};
+ window.ekinvyaRefreshData = function(){renderSaves();renderFields();renderCost();renderSeason();window.dispatchEvent(new CustomEvent("ekinvya:fields-updated"));window.dispatchEvent(new CustomEvent("ekinvya:costs-updated"))};
 addFert(5,100);window.ekinvyaRefreshData();
 
 // Installable offline shell. Location and weather APIs still need an internet connection.
