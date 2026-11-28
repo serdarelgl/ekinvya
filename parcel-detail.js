@@ -17,7 +17,8 @@
   const fmt = (value, digits = 1) => Number.isFinite(Number(value)) ? Number(value).toLocaleString("tr-TR", { minimumFractionDigits: digits, maximumFractionDigits: digits }) : "—";
   const cropIcon = crop => ({ "Buğday": "🌾", "Arpa": "🌿", "Kanola": "🌼", "Ayçiçeği": "🌻", "Mısır": "🌽" })[crop] || "🌱";
   const getFields = () => window.ekinvyaGetFields?.() || [];
-  const selectedField = () => getFields().find(field => String(field.id) === String(window.ekinvyaSelectedParcelId));
+  const selectedField = () => getFields().find(field => String(field.id) === String(window.ekinvyaSelectedParcelId))
+    || (String(window.ekinvyaSelectedParcelData?.id) === String(window.ekinvyaSelectedParcelId) ? window.ekinvyaSelectedParcelData : null);
   const localDate = date => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   const dateLabel = value => value ? new Intl.DateTimeFormat("tr-TR", { dateStyle: "medium" }).format(new Date(String(value).slice(0, 10) + "T12:00:00")) : "—";
 
@@ -535,9 +536,12 @@
   }
   $("parcelRunNdviButton").addEventListener("click", runSatelliteAnalysis);
 
-  function openParcelDetail(id) {
-    const field = getFields().find(item => String(item.id) === String(id));
+  function openParcelDetail(parcelOrId) {
+    const field = parcelOrId && typeof parcelOrId === "object"
+      ? parcelOrId
+      : getFields().find(item => String(item.id) === String(parcelOrId));
     if (!field) return;
+    window.ekinvyaSelectedParcelData = field;
     window.ekinvyaSelectedParcelId = String(field.id);
     selectedIndex = "NDVI";
     selectedObservationKey = "";

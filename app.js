@@ -65,8 +65,19 @@ function showView(view){
  if((document.body.classList.contains("auth-pending")||document.body.classList.contains("auth-locked"))&&view!=="profile")return;
  document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id==="view-"+view));
  document.querySelectorAll("[data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===view));
-  const labels={dashboard:"Ana Sayfa",weather:"Hava Durumu",ai:"AI Asistan",profile:"Profil",npk:"NPK Hesap Makinesi",fields:"Parsellerim",parcelDetail:"Parsel Detayı",ndvi:"Sentinel‑2 NDVI",season:"Sezon Takibi",soil:"Toprak Analizleri",costs:"Maliyet Tablosu",farmers:"Çiftçi CRM",reports:"Raporlar"};
- $("crumbTitle").textContent=labels[view]||"Genel Bakış";window.scrollTo({top:0,behavior:"smooth"});if(view==="fields")window.ekinvyaFieldMap?.refreshSelect();if(view==="parcelDetail"){window.ekinvyaRenderParcelDetail?.();window.setTimeout(()=>{const field=window.ekinvyaGetFields?.().find(item=>String(item.id)===String(window.ekinvyaSelectedParcelId));window.ekinvyaFieldMap?.renderDetailMap?.("parcelDetailMap",field);window.ekinvyaFieldMap?.renderDetailMap?.("parcelIndexMap",field);if(field)window.ekinvyaLoadParcelWeather?.(field)},80)}if(view==="reports")renderSaves();if(view==="weather"&&window.ekinvyaWeatherPosition)updateWindyFrames(window.ekinvyaWeatherPosition);if(view==="costs"){renderCost();window.ekinvyaRenderFarmCosts?.()}if(view==="season"){curField=null;renderSeason()}
+ const labels={dashboard:"Ana Sayfa",weather:"Hava Durumu",ai:"AI Asistan",profile:"Profil",npk:"NPK Hesap Makinesi",fields:"Parsellerim",parcelDetail:"Parsel Detayı",ndvi:"Sentinel‑2 NDVI",season:"Sezon Takibi",soil:"Toprak Analizleri",costs:"Maliyet Tablosu",farmers:"Çiftçi CRM",reports:"Raporlar"};
+ $("crumbTitle").textContent=labels[view]||"Genel Bakış";
+ window.dispatchEvent(new CustomEvent("ekinvya:view-changed",{detail:{view}}));
+ window.scrollTo({top:0,behavior:"smooth"});
+ if(view==="fields")window.ekinvyaFieldMap?.refreshSelect();
+ if(view==="parcelDetail"){
+  window.ekinvyaRenderParcelDetail?.();
+  window.setTimeout(()=>{const field=window.ekinvyaGetFields?.().find(item=>String(item.id)===String(window.ekinvyaSelectedParcelId))||window.ekinvyaSelectedParcelData;window.ekinvyaFieldMap?.renderDetailMap?.("parcelDetailMap",field);window.ekinvyaFieldMap?.renderDetailMap?.("parcelIndexMap",field);if(field)window.ekinvyaLoadParcelWeather?.(field)},80)
+ }
+ if(view==="reports")renderSaves();
+ if(view==="weather"&&window.ekinvyaWeatherPosition)updateWindyFrames(window.ekinvyaWeatherPosition);
+ if(view==="costs"){renderCost();window.ekinvyaRenderFarmCosts?.()}
+ if(view==="season"){curField=null;renderSeason()}
 }
 document.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.view)));
  const weatherStatusHome=$("weatherStatusHome"),weatherStatusPage=$("weatherStatusPage");
@@ -96,7 +107,7 @@ $("saveCalc").addEventListener("click",saveCalc);$("exportCsv").addEventListener
 const FIELD_KEY="tarla360_fields_v1";
 function getFields(){try{return JSON.parse(localStorage.getItem(FIELD_KEY)||"[]")}catch(e){return []}}
 window.ekinvyaGetFields=getFields;
-function setFields(a){try{localStorage.setItem(FIELD_KEY,JSON.stringify(a));window.ekinvyaCloud?.queueSave();return true}catch(e){toast("Tarla kaydı yapılamadı. Tarayıcı depolamasını kontrol et.");return false}}
+function setFields(a){try{localStorage.setItem(FIELD_KEY,JSON.stringify(a));window.ekinvyaCloud?.queueSave();window.dispatchEvent(new CustomEvent("ekinvya:fields-updated"));return true}catch(e){toast("Tarla kaydı yapılamadı. Tarayıcı depolamasını kontrol et.");return false}}
 window.ekinvyaSetFields=setFields;
 function fieldPreview(geometry){
  const polygons=geometry?.type==="Polygon"?[geometry.coordinates]:geometry?.type==="MultiPolygon"?geometry.coordinates:[];
@@ -431,7 +442,7 @@ $("operationForm").addEventListener("submit",e=>{
 $("seasonFieldForm").addEventListener("submit",e=>{e.preventDefault();const name=$("sfName").value.trim(),area=num($("sfArea").value);if(!name||!(area>0)){toast("Tarla adı ve dekar zorunludur.");return}const a=getFields(),id=Date.now();a.unshift({id,name,area,ada:$("sfAda").value.trim(),parsel:$("sfParsel").value.trim(),crop:"",location:"",season:"",notes:"",createdAt:new Date().toISOString()});if(setFields(a)){$("seasonFieldForm").reset();renderFields();openField(id);toast("Tarla kaydedildi. Şimdi maliyetleri girebilirsin.")}});
 $("costForm").addEventListener("submit",e=>{e.preventDefault();const amount=num($("cAmt").value),date=$("cDate").value;if(!(amount>0)||!date){toast("Tarih ve geçerli bir tutar gir.");return}const a=getCosts();a.push({id:Date.now(),fieldId:curField,date,cat:$("cCat").value,desc:$("cDesc").value.trim(),amount});if(setCosts(a)){selYear=yearOf(date);$("cAmt").value="";$("cDesc").value="";renderSeason();toast("Maliyet eklendi.")}});
 $("npkCostBtn").addEventListener("click",()=>{const f=getFields().find(x=>x.id===curField),c=costOf(calc());if(!f||c.per==null){toast("Önce NPK hesabı yap ve Maliyet & fiyatlar bölümünde gübre fiyatlarını gir.");return}const a=getCosts(),date=$("cDate").value||todayStr();a.push({id:Date.now(),fieldId:f.id,date,cat:"Gübre",desc:`NPK hesabı (${fmt(c.per)} ₺/da)`,amount:c.per*f.area});if(setCosts(a)){selYear=yearOf(date);renderSeason();toast("Gübre maliyeti eklendi.")}});
-window.ekinvyaRefreshData = function(){renderSaves();renderFields();renderCost();renderSeason()};
+ window.ekinvyaRefreshData = function(){renderSaves();renderFields();renderCost();renderSeason();window.dispatchEvent(new CustomEvent("ekinvya:fields-updated"))};
 addFert(5,100);window.ekinvyaRefreshData();
 
 // Installable offline shell. Location and weather APIs still need an internet connection.

@@ -95,6 +95,8 @@
         </section>
 </section>
   <section class="view" id="view-fields">
+    <div id="reactParsellerimRoot"></div>
+    <div id="legacyParcelInventory" hidden>
     <div class="heading field-inventory-heading"><div><div class="eyebrow">PARSEL ENVANTERİ</div><h1>Parsellerim</h1><p>Tarlalarını, ekili ürünleri ve uydu sınırlarını tek yerden takip et.</p></div><button class="primary" id="openFieldDialog" type="button"><span aria-hidden="true">＋</span> Yeni Parsel Ekle</button></div>
     <div class="field-kpis" aria-label="Parsel özeti">
       <article class="field-kpi"><span>TOPLAM PARSEL</span><strong id="fieldCountTag">0</strong><small id="fieldCountStatus">Hesabına kayıtlı</small></article>
@@ -108,6 +110,7 @@
       <span class="field-season-chip" id="fieldSeasonChip">Sezon özeti</span>
     </section>
     <div id="fieldsList" class="field-card-grid" aria-live="polite"></div>
+    </div>
     <div id="fieldDialog" class="field-dialog-backdrop" hidden>
       <section class="field-dialog" role="dialog" aria-modal="true" aria-labelledby="fieldDialogTitle" tabindex="-1">
         <header class="field-dialog-head"><div><div class="eyebrow">PARSEL KAYDI</div><h2 id="fieldDialogTitle">Yeni parsel ekle</h2><p>Bilgileri gir, sınırı çiz; kayıt hesabınla bulutta eşitlenir.</p></div><button class="icon-button" id="closeFieldDialog" type="button" aria-label="Pencereyi kapat">×</button></header>
