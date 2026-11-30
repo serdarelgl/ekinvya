@@ -84,6 +84,11 @@
     setFeedback("");
   }
 
+  // The login tab is the initial state. Apply it on page load so signup-only
+  // required fields (especially the hidden privacy acknowledgment) cannot
+  // block the first login submission.
+  setMode("login");
+
   function showConfigurationState() {
     notice.hidden = false;
     if (!sdk?.createClient) {
