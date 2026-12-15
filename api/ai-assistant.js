@@ -1,9 +1,8 @@
 const GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
 const GEMINI_MODEL_CANDIDATES = [
-  "gemini-2.5-flash",
-  "gemini-2.5-flash-lite",
-  "gemini-2.0-flash-lite",
-  "gemini-2.0-flash",
+  "gemini-3.5-flash-lite",
+  "gemini-3.8-flash",
+  "gemini-3.1-flash-lite",
 ];
 const GEMINI_MODEL_TIMEOUT_MS = 7_000;
 const GEMINI_TOTAL_TIMEOUT_MS = 24_000;
@@ -53,17 +52,6 @@ async function generateWithModel(apiKey, model, requestBody, deadline) {
   } finally {
     clearTimeout(timer);
   }
-}
-
-function discoverFlashModels(payload, attemptedModels) {
-  const attempted = new Set([...attemptedModels].map(model => model.toLowerCase()));
-  return (Array.isArray(payload?.models) ? payload.models : [])
-    .filter(model => Array.isArray(model?.supportedGenerationMethods)
-      && model.supportedGenerationMethods.includes("generateContent"))
-    .map(model => String(model?.name || "").replace(/^models\//, ""))
-    .filter(name => /^gemini-[a-z0-9._-]+$/i.test(name)
-      && /flash/i.test(name)
-      && !attempted.has(name.toLowerCase()));
 }
 
 function allowRequest(userId) {
@@ -163,18 +151,17 @@ export default async function handler(req, res) {
     const generationRequest = {
       systemInstruction: { parts: [{ text: systemInstruction }] },
       contents,
-      generationConfig: { maxOutputTokens: 700, temperature: 0.4 }
+      // Gemini 3.5 Flash-Lite ignores sampling overrides. Keep the payload
+      // compatible with current Gemini 3 request validation.
+      generationConfig: { maxOutputTokens: 700 }
     };
     const deadline = Date.now() + GEMINI_TOTAL_TIMEOUT_MS;
-    const attemptedModels = new Set();
     let response;
     let result;
     let usedModel = "";
     let lastFailure = null;
-    let allCandidatesNotFound = true;
 
     for (const model of GEMINI_MODEL_CANDIDATES) {
-      attemptedModels.add(model);
       try {
         ({ response, result } = await generateWithModel(apiKey, model, generationRequest, deadline));
         lastFailure = null;
@@ -191,52 +178,12 @@ export default async function handler(req, res) {
         console.warn("Gemini model returned 404; trying fallback:", model);
         continue;
       }
-      allCandidatesNotFound = false;
       if ([429, 500, 502, 503, 504].includes(response.status)) {
         console.warn("Gemini model is busy or rate limited; trying fallback:", model, response.status);
         continue;
       }
       usedModel = model;
       break;
-    }
-
-    if (response?.status === 404 && allCandidatesNotFound) {
-      const remainingMs = deadline - Date.now();
-      if (remainingMs <= 0) return respond(res, 504, { error: "Gemini model arama süresi doldu. Biraz sonra yeniden dene." });
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), Math.min(3_000, remainingMs));
-      let modelsResponse;
-      try {
-        modelsResponse = await fetch(GEMINI_API_BASE, {
-          method: "GET",
-          // Keep the API key out of the URL and request logs.
-          headers: { "x-goog-api-key": apiKey },
-          signal: controller.signal
-        });
-      } finally {
-        clearTimeout(timer);
-      }
-      const modelsPayload = await modelsResponse.json().catch(() => ({}));
-      if (!modelsResponse.ok) {
-        console.error("Gemini models.list failed:", modelsResponse.status, modelsPayload?.error?.status || "provider_error");
-        return respond(res, 503, { error: "Gemini API anahtarına açık modeller listelenemedi. Google AI Studio erişimini kontrol et." });
-      }
-
-      const availableModels = discoverFlashModels(modelsPayload, attemptedModels);
-      usedModel = availableModels[0] || "";
-      if (!usedModel) {
-        console.error("No untried Gemini Flash model supports generateContent.");
-        return respond(res, 503, { error: "Bu Gemini API anahtarı için generateContent destekli Flash modeli bulunamadı." });
-      }
-      attemptedModels.add(usedModel);
-      try {
-        ({ response, result } = await generateWithModel(apiKey, usedModel, generationRequest, deadline));
-        lastFailure = null;
-      } catch (error) {
-        response = undefined;
-        result = undefined;
-        lastFailure = error;
-      }
     }
 
     if (!response && lastFailure) {
@@ -250,10 +197,15 @@ export default async function handler(req, res) {
         return respond(res, 503, { error: "Gemini API anahtarı veya ücretsiz model erişimi doğrulanamadı. Google AI Studio ve Vercel ayarlarını kontrol et." });
       }
       if (response.status === 404) {
-        console.error("Gemini generateContent model unavailable after fallback:", usedModel, result?.error?.status || "NOT_FOUND");
-        return respond(res, 503, { error: "Google model listesinde görünse de bu model üretim isteğini kabul etmedi. Google AI Studio model erişimini kontrol et." });
+        console.error("Gemini models unavailable for configured fallbacks:", GEMINI_MODEL_CANDIDATES.join(", "));
+        return respond(res, 503, { error: "Gemini ücretsiz modelleri bu API anahtarında şu anda kullanılamıyor. AI Studio erişimini kontrol et." });
       }
-      console.error("Gemini generateContent failed:", response.status, result?.error?.status || "provider_error");
+      const providerStatus = result?.error?.status || "provider_error";
+      const providerMessage = String(result?.error?.message || "").replace(/\s+/g, " ").slice(0, 240);
+      console.error("Gemini generateContent failed:", usedModel, response.status, providerStatus, providerMessage);
+      if (response.status === 400 && providerStatus === "INVALID_ARGUMENT") {
+        return respond(res, 502, { error: "Gemini isteği reddetti. Model isteği doğrulanamadı; biraz sonra yeniden dene." });
+      }
       return respond(res, 502, { error: "Gemini yanıtı şu anda alınamadı. Biraz sonra yeniden dene." });
     }
     const answer = extractText(result);
