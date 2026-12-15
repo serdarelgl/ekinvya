@@ -358,7 +358,10 @@ export default function ParselDetay({ parcel, onBack, onDelete }) {
   const activeNdvi = observationIndexValue(selectedObservation, "NDVI");
   const activeDistribution = selectedIndex === "NDVI" ? selectedObservation?.distribution : null;
   const distributionTotal = Number(activeDistribution?.sampleCount || selectedObservation?.sampleCount) || 0;
-  const distributionPercent = key => distributionTotal > 0
+  const expectedNdviPixels = area > 0 ? area * 10 : null;
+  const pixelCoveragePercent = expectedNdviPixels ? Math.min(100, distributionTotal / expectedNdviPixels * 100) : null;
+  const distributionReliable = distributionTotal >= 20 && pixelCoveragePercent != null && pixelCoveragePercent >= 50;
+  const distributionPercent = key => distributionReliable
     ? Math.max(0, Math.min(100, Number(activeDistribution?.[key] || 0) / distributionTotal * 100))
     : null;
   const sparsePercent = distributionPercent("low");
@@ -368,7 +371,7 @@ export default function ParselDetay({ parcel, onBack, onDelete }) {
   const developingDecare = developingPercent == null ? null : area * developingPercent / 100;
   const sparseDecare = sparsePercent == null ? null : area * sparsePercent / 100;
   const scoreProgress = activeValue == null ? 0 : selectedIndex === "NDVI"
-    ? Math.max(0, Math.min(100, activeValue * 100))
+    ? Math.max(0, Math.min(100, (activeValue + 1) / 2 * 100))
     : Math.max(0, Math.min(100, (activeValue - indexMeta[selectedIndex].min) / (indexMeta[selectedIndex].max - indexMeta[selectedIndex].min) * 100));
   const ringColor = selectedIndex === "NDVI" && activeValue != null
     ? activeValue < 0.3 ? "#dc4b42" : activeValue < 0.55 ? "#d99a22" : "#12804a"
@@ -377,6 +380,7 @@ export default function ParselDetay({ parcel, onBack, onDelete }) {
   const previousObservation = activeObservationPosition >= 0 ? recentSatelliteObservations[activeObservationPosition + 1] : null;
   const previousValue = observationIndexValue(previousObservation, selectedIndex);
   const changePercent = activeValue != null && previousValue != null && previousValue !== 0
+    && (selectedIndex !== "NDVI" || distributionReliable)
     ? (activeValue - previousValue) / Math.abs(previousValue) * 100
     : null;
   const validPixels = Number(selectedObservation?.indices?.[selectedIndex]?.sampleCount ?? selectedObservation?.sampleCount) || 0;
@@ -548,16 +552,16 @@ export default function ParselDetay({ parcel, onBack, onDelete }) {
 
           <div className="mt-4 grid gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-3 sm:grid-cols-[112px_minmax(0,1fr)_minmax(150px,0.8fr)] sm:items-center sm:p-4">
             <div className="flex items-center gap-3 sm:block sm:text-center">
-              <svg width="76" height="76" viewBox="0 0 88 88" className="shrink-0" role="img" aria-label={activeValue == null ? "Parsel ortalaması ölçüm bekliyor" : `${indexMeta[selectedIndex].tab} skoru ${activeValue.toFixed(3)}`}>
+              <svg width="76" height="76" viewBox="0 0 88 88" className="shrink-0" role="img" aria-label={activeValue == null ? "Uydu ölçümü bekleniyor" : `${indexMeta[selectedIndex].tab} değeri ${activeValue.toFixed(3)}`}>
                 <circle cx="44" cy="44" r="35" fill="none" stroke="#e2e8e4" strokeWidth="8" />
                 <circle cx="44" cy="44" r="35" fill="none" stroke={ringColor} strokeWidth="8" strokeLinecap="round" strokeDasharray={`${2 * Math.PI * 35}`} strokeDashoffset={`${2 * Math.PI * 35 * (1 - scoreProgress / 100)}`} transform="rotate(-90 44 44)" />
-                <text x="44" y="42" textAnchor="middle" className="fill-slate-900" fontSize="15" fontWeight="800">{activeValue == null ? "—" : selectedIndex === "NDVI" ? `${Math.round(scoreProgress)}%` : activeValue.toFixed(2)}</text>
-                <text x="44" y="57" textAnchor="middle" className="fill-slate-500" fontSize="8" fontWeight="700">{selectedIndex === "NDVI" ? "Seviye" : "Skala"}</text>
+                <text x="44" y="42" textAnchor="middle" className="fill-slate-900" fontSize="15" fontWeight="800">{activeValue == null ? "—" : activeValue.toFixed(2)}</text>
+                <text x="44" y="57" textAnchor="middle" className="fill-slate-500" fontSize="8" fontWeight="700">{selectedIndex === "NDVI" ? "NDVI" : "Skala"}</text>
               </svg>
-              <p className="text-[10px] font-semibold text-slate-500 sm:mt-1">{selectedIndex === "NDVI" ? "Normalize edilmemiş NDVI göstergesi" : indexMeta[selectedIndex].resolution}</p>
+              <p className="text-[10px] font-semibold text-slate-500 sm:mt-1">{selectedIndex === "NDVI" ? "Ham değer · yüzde değildir" : indexMeta[selectedIndex].resolution}</p>
             </div>
             <div className="min-w-0">
-              <p className="text-[10px] font-extrabold tracking-wider text-slate-500">PARSEL ORTALAMA {selectedIndex}</p>
+              <p className="text-[10px] font-extrabold tracking-wider text-slate-500">{selectedIndex === "NDVI" && !distributionReliable ? "ÖRNEKLEM ORTALAMASI NDVI" : `PARSEL ORTALAMA ${selectedIndex}`}</p>
               <div className="mt-1 flex flex-wrap items-baseline gap-2"><strong className="text-3xl font-extrabold tracking-tight text-slate-900">{activeValue == null ? "—" : activeValue.toFixed(3)}</strong><span className="text-sm font-bold text-emerald-800">({selectedIndex})</span></div>
               <p className="mt-1 text-xs text-slate-500">Geçiş: {selectedObservation ? dateLabel(selectedObservation.from) : "—"} · Bulut/maske dışı: {maskedPercent == null ? "—" : `%${maskedPercent.toFixed(1)}`} · {validPixels ? `${validPixels.toLocaleString("tr-TR")} geçerli piksel` : "ölçüm yok"}</p>
               {selectedIndex === "NDVI" && <div className="mt-3">
@@ -570,8 +574,8 @@ export default function ParselDetay({ parcel, onBack, onDelete }) {
               </div>}
             </div>
             <div className="flex flex-wrap items-start gap-2 sm:block sm:text-right">
-              {selectedIndex === "NDVI" && activeValue != null ? <span className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold ${activeValue < 0.3 ? "border-red-200 bg-red-50 text-red-700" : activeValue < 0.55 ? "border-amber-200 bg-amber-50 text-amber-800" : "border-emerald-200 bg-emerald-50 text-emerald-800"}`}>
-                {activeValue < 0.3 ? "Düşük Biyokütle / Nadas" : activeValue < 0.55 ? "Orta Gelişim" : "Güçlü Vejetasyon"}
+              {selectedIndex === "NDVI" && activeValue != null ? <span className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold ${!distributionReliable ? "border-amber-200 bg-amber-50 text-amber-800" : activeValue < 0.3 ? "border-red-200 bg-red-50 text-red-700" : activeValue < 0.55 ? "border-amber-200 bg-amber-50 text-amber-800" : "border-emerald-200 bg-emerald-50 text-emerald-800"}`}>
+                {!distributionReliable ? "Yetersiz uydu kapsamı" : activeValue < 0.3 ? "Düşük NDVI göstergesi" : activeValue < 0.55 ? "Orta NDVI göstergesi" : "Yüksek NDVI göstergesi"}
               </span> : <span className="inline-flex rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[10px] font-bold text-slate-600">{activeValue == null ? "Ölçüm bekleniyor" : "Spektral gösterge"}</span>}
               <p className={`mt-1 text-xs font-extrabold ${changePercent == null ? "text-slate-500" : changePercent >= 0 ? "text-emerald-700" : "text-amber-700"}`}>
                 {changePercent == null ? "Önceki geçişle karşılaştırma yok" : `${changePercent >= 0 ? "↗ +" : "↘ "}%${Math.abs(changePercent).toFixed(1)} · Önceki geçişe göre`}
@@ -579,8 +583,11 @@ export default function ParselDetay({ parcel, onBack, onDelete }) {
             </div>
           </div>
 
-          {selectedIndex === "NDVI" && activeDistribution && distributionTotal > 0 && <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-4">
-            <div className="flex flex-wrap items-baseline justify-between gap-2"><h3 className="text-sm font-extrabold text-slate-900">Parsel Durum Haritası</h3><p className="text-[10px] text-slate-500">{distributionTotal.toLocaleString("tr-TR")} piksel · 10 m · Sentinel‑2 gerçek piksel verisi</p></div>
+          {selectedIndex === "NDVI" && activeValue != null && !distributionReliable && <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs leading-relaxed text-amber-950" role="status">
+            <strong>Bu gözlem parsel geneli için yeterli değil.</strong> {distributionTotal.toLocaleString("tr-TR")} geçerli piksel bulundu{pixelCoveragePercent == null ? "." : `; 10 m piksel alanına göre yaklaşık %${pixelCoveragePercent.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} kapsam sağlıyor.`} Bu nedenle parsel geneli sınıf dağılımı ve dekara çevrilmiş alan gösterilmiyor. Daha fazla geçerli piksel içeren bulutsuz bir geçiş bekleyin.
+          </div>}
+          {selectedIndex === "NDVI" && activeDistribution && distributionReliable && <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-2"><h3 className="text-sm font-extrabold text-slate-900">Parsel Durum Haritası</h3><p className="text-[10px] text-slate-500">{distributionTotal.toLocaleString("tr-TR")} geçerli piksel · 10 m · yaklaşık %{pixelCoveragePercent.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} kapsam</p></div>
             <div className="mt-3 flex h-4 overflow-hidden rounded-full bg-slate-100" aria-label="NDVI sınıflarına göre geçerli piksel dağılımı">
               <span className="bg-emerald-700" style={{ width: `${densePercent || 0}%` }} title={`Gür yeşil %${(densePercent || 0).toFixed(1)}`} />
               <span className="bg-lime-300" style={{ width: `${developingPercent || 0}%` }} title={`Gelişen %${(developingPercent || 0).toFixed(1)}`} />
@@ -601,7 +608,7 @@ export default function ParselDetay({ parcel, onBack, onDelete }) {
           </div>}
           {selectedIndex !== "NDVI" && <p className="mt-3 rounded-xl bg-slate-50 p-3 text-[11px] leading-relaxed text-slate-600">{selectedIndex === "NDRE" ? "NDRE klorofile duyarlı bir spektral göstergedir; azot miktarını doğrudan ölçmez. Kaynak bantlar 20 m çözünürlüktedir." : `${selectedIndex} spektral indeksi tek başına toprak nemi, hastalık veya verim teşhisi değildir. Gösterilen kaynak çözünürlük: ${indexMeta[selectedIndex].resolution}.`}</p>}
 
-          {selectedIndex === "NDVI" && plantingDays != null && plantingDays >= 0 && plantingDays < 35 && activeNdvi != null && activeNdvi < 0.35 && <div className="mt-3 rounded-xl border border-sky-300 bg-sky-50/70 p-3 text-xs leading-relaxed text-sky-950">Erken dönem — örtü henüz oluşuyor: Ekimden {plantingDays} gün geçti; bitkiler küçük olduğu için canlılık skoru düşük çıkabilir. Çıkış durumunu görmek için “Erken Çıkış (SAVI)” sekmesine bakın.</div>}
+          {selectedIndex === "NDVI" && distributionReliable && plantingDays != null && plantingDays >= 0 && plantingDays < 35 && activeNdvi != null && activeNdvi < 0.35 && <div className="mt-3 rounded-xl border border-sky-300 bg-sky-50/70 p-3 text-xs leading-relaxed text-sky-950">Erken dönem — örtü henüz oluşuyor: Ekimden {plantingDays} gün geçti; bitkiler küçük olduğu için canlılık skoru düşük çıkabilir. Çıkış durumunu görmek için “Erken Çıkış (SAVI)” sekmesine bakın.</div>}
           {selectedIndex === "NDVI" && sparsePercent != null && sparsePercent > 60 && <div className="mt-2 rounded-xl border border-sky-300 bg-sky-50/70 p-3 text-xs leading-relaxed text-sky-950">Sorun parselin geneline yayılmış: Parselin %{sparsePercent.toFixed(1)}'i zayıf bölgede. Sorun tek bir noktada değil tarlanın bütününde ortak olabileceğinden parsel geneli saha kontrolü gerekir.</div>}
 
           <div className="mt-5">

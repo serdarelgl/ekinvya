@@ -124,6 +124,7 @@ function fieldIsActive(field){
 function renderFields(){
  const fields=getFields();
  $("statFields").textContent=fields.length;
+ $("statFieldsHint").textContent=fields.length?"Hesabına kayıtlı parseller":"Henüz parsel eklenmedi";
  $("statArea").innerHTML=`${fmt(fields.reduce((s,f)=>s+num(f.area),0))} <small>da</small>`;
  $("fieldCountTag").textContent=fields.length;
  $("fieldCountStatus").textContent=`${fields.filter(fieldIsActive).length} aktif sezon · ${fields.filter(field=>!field.crop).length} ürün bekliyor`;
@@ -285,7 +286,9 @@ function pickYear(y){selYear=y;$("siYear").value=String(y);renderSeason()}
 function delCost(id){setCosts(getCosts().filter(c=>c.id!==id));renderSeason()}
 function renderSeason(){
  const fields=getFields(),costs=getCosts(),now=new Date().getFullYear();
- $("statCost").textContent=money(costs.filter(c=>yearOf(c.date)===now).reduce((s,c)=>s+c.amount,0));
+ const currentYearCosts=costs.filter(c=>yearOf(c.date)===now);
+ $("statCost").textContent=money(currentYearCosts.reduce((s,c)=>s+c.amount,0));
+ $("statCostHint").textContent=currentYearCosts.length?`${currentYearCosts.length} kayıtlı gider`:`${now} için gider kaydı yok`;
  if(curField&&!fields.some(f=>f.id===curField))curField=null;
  $("seasonList").hidden=!!curField;$("seasonDetail").hidden=!curField;
  if(!curField){
