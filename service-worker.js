@@ -1,10 +1,10 @@
-const CACHE_NAME = "ekinvya-shell-v19";
+const CACHE_NAME = "ekinvya-shell-v20";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./aydinlatma.html",
-  "./styles.css",
-  "./app.js?v=20261215-profile-ndvi-1",
+  "./styles.css?v=20261215-trakya-rehber-2",
+  "./app.js?v=20261215-trakya-rehber-2",
   "./farm-costs.js",
   "./field-map.js",
   "./parcel-detail.js?v=20261128-gemini-flash-lite-2",

@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Ekinvya | Akıllı Tarım Asistanı</title>
-<link rel="stylesheet" href="./styles.css?v=20261215-profile-ndvi-1">
+<link rel="stylesheet" href="./styles.css?v=20261215-trakya-rehber-2">
 <link rel="stylesheet" href="./assets/tarla-harita-study.css?v=20261215-profile-ndvi-1">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css" crossorigin="">
@@ -25,6 +25,7 @@
     <button class="active" data-view="dashboard"><span class="ico">⌂</span> Ana Sayfa</button>
     <button data-view="fields"><span class="ico">▧</span> Parsellerim <span class="nav-count" id="sidebarParcelBadge">0</span></button>
     <button data-view="costs"><span class="ico">₺</span> Maliyet Tablosu</button>
+    <button data-view="cultivation"><span class="ico">♧</span> Yetiştiricilik</button>
     <button data-view="weather"><span class="ico">☼</span> Hava Durumu</button>
     <button data-view="ai"><span class="ico">✦</span> AI Asistan</button>
     <button data-view="profile"><span class="ico">◉</span> Profil</button>
@@ -340,7 +341,18 @@
   <section class="view" id="view-weather">
     <div class="heading"><div><div class="eyebrow">WINDY · KONUM BAZLI DETAY</div><h1>Hava Durumu</h1><p id="weatherStatusPage" aria-live="polite">Windy haritası ve Open‑Meteo raporu için cihaz konumunu kullan. Koordinatlar bu servislerle paylaşılır.</p></div><button class="primary weather-locate" type="button">⌖ Konumumu kullan</button></div>
     <section class="panel weather-page-panel"><div class="panelhead"><div><h2>Windy detaylı tahmin haritası</h2><p>Katman menüsünden rüzgâr, sıcaklık, yağış, bulut, radar ve diğer harita görünümlerini seç; zaman çizelgesinden tahmin saatini değiştir, haritaya dokunarak nokta tahminini incele.</p></div><span class="tag">WINDY KATMANLARI AÇIK</span></div><div class="weather-frame weather-frame-page"><iframe id="weatherMapPage" title="Windy detaylı hava durumu tahmin haritası" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe><div class="weather-empty" id="weatherEmptyPage"><span>☼</span><b>Harita konum bekliyor</b><small>Konum bilgisini yalnızca bu düğmeye bastığında alırız.</small></div></div><p class="weather-privacy">Haritada Windy’nin gömülü arayüzünde sunulan katmanlar, basınç, zaman çizelgesi ve nokta detayları açıktır. Konum koordinatları haritayı odaklamak için Windy’ye gönderilir.</p><div class="weather-toolbar"><span id="weatherCoords">Konum bekleniyor</span><a id="openWindyFull" href="https://www.windy.com/" target="_blank" rel="noopener noreferrer">Windy’de tam ekran aç ↗</a></div></section>
-    <section class="panel weather-report-panel"><div class="panelhead"><div><div class="eyebrow">KONUM RAPORU · OPEN-METEO</div><h2>Anlık koşullar ve tahmin</h2><p id="weatherReportStatus" aria-live="polite">Detaylı yerel rapor için önce konumunu paylaş.</p></div><span class="tag">SAATLİK + 7 GÜN</span></div><div id="weatherReport" class="weather-report-empty">Konum izni verildiğinde basınç, çiy noktası, bulutluluk, görüş, rüzgâr hamleleri, UV ve yağış dahil ayrıntılar burada görünür.</div><small class="weather-attribution">Sayısal hava raporu Open-Meteo tahmin servisinden alınır · <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a></small></section>
+    <section class="panel weather-report-panel"><div class="panelhead"><div><div class="eyebrow">KONUM RAPORU · OPEN-METEO</div><h2>Anlık koşullar ve tahmin</h2><p id="weatherReportStatus" aria-live="polite">Detaylı yerel rapor için önce konumunu paylaş.</p></div><span class="tag">SAATLİK + 7 GÜN</span></div><div id="weatherReport" class="weather-report-empty">Konum izni verildiğinde basınç, çiy noktası, bulutluluk, görüş, rüzgâr hamleleri, UV ve yağış dahil ayrıntılar burada görünür.</div><small class="weather-attribution">Sayısal hava raporu Open-Meteo tahmin servisinden alınır · <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>. Toprak değerleri model ızgara tahminidir; parselde ölçülmüş sensör verisi değildir.</small></section>
+  </section>
+  <section class="view" id="view-cultivation">
+    <div class="heading"><div><div class="eyebrow">TRAKYA ODAKLI · RESMÎ KAYNAKLAR</div><h1>Yetiştiricilik Rehberi</h1><p>Buğday, ayçiçeği ve kanola için bölgesel başlangıç notları. Rehber aralıkları sahadaki kararın yerine geçmez.</p></div><button class="secondary" type="button" data-view="fields">Parsellerim →</button></div>
+    <section class="panel cultivation-toolbar" aria-label="Ürün rehberlerini ara ve filtrele"><label class="field"><span>Ürün ara</span><input id="cultivationSearch" type="search" placeholder="Örn. buğday, münavebe" autocomplete="off"></label><div class="cultivation-filters" role="group" aria-label="Ürün grubu"><button type="button" class="cultivation-filter active" data-cultivation-filter="all" aria-pressed="true">Tüm ürünler</button><button type="button" class="cultivation-filter" data-cultivation-filter="grain" aria-pressed="false">Hububat</button><button type="button" class="cultivation-filter" data-cultivation-filter="oilseed" aria-pressed="false">Yağ bitkileri</button></div></section>
+    <div class="cultivation-grid" id="cultivationGrid">
+      <article class="panel cultivation-card" data-crop="buğday wheat hububat ekim münavebe toprak çeşit"><div class="cultivation-card-top"><span class="cultivation-icon" aria-hidden="true">🌾</span><span class="tag">HUBUBAT</span></div><h2>Buğday</h2><p>Trakya Tarımsal Araştırma Enstitüsü bölgesel rehberinde ekim için <strong>15 Ekim–15 Kasım</strong> aralığı belirtiliyor.</p><div class="cultivation-facts"><div><span>Öncelikli kontrol</span><strong>Çeşit ve toprak koşulu</strong></div><div><span>Üretim notu</span><strong>Ekim nöbetini planla</strong></div></div><details><summary>Rehber notları</summary><ul><li>Tohum çeşidini bölge koşullarına ve güncel tescil bilgilerine göre seç.</li><li>Gübre kararını toprak analizi ve parsel geçmişiyle birlikte değerlendir.</li><li>Ekim penceresi; çeşit, toprak sıcaklığı, ekim tarihi ve hava koşullarına göre değişebilir.</li></ul></details><a class="cultivation-source" href="https://arastirma.tarimorman.gov.tr/ttae/Sayfalar/Detay.aspx?SayfaId=46" target="_blank" rel="noopener noreferrer">Trakya Tarımsal Araştırma Enstitüsü · Buğday tarımı ↗</a></article>
+      <article class="panel cultivation-card" data-crop="ayçiçeği aycicegi sunflower yağ bitkisi yağlı tohum ekim"><div class="cultivation-card-top"><span class="cultivation-icon" aria-hidden="true">🌻</span><span class="tag">YAĞ BİTKİSİ</span></div><h2>Ayçiçeği</h2><p>Enstitünün bölgesel açıklamasında Marmara için <strong>Nisan</strong> ekim dönemi veriliyor.</p><div class="cultivation-facts"><div><span>Öncelikli kontrol</span><strong>Toprak analizi</strong></div><div><span>Üretim notu</span><strong>Çeşidi tarlaya göre seç</strong></div></div><details><summary>Rehber notları</summary><ul><li>Ekim kararı öncesinde toprak tavını, tarla yatağını ve hava tahminini kontrol et.</li><li>Gübre ihtiyacını analiz ve hedef verimle belirle; sabit reçete kullanma.</li><li>Takvim aralığı çeşide ve ilkbahar koşullarına bağlı olarak kayabilir.</li></ul></details><a class="cultivation-source" href="https://arastirma.tarimorman.gov.tr/ttae/Sayfalar/Detay.aspx?SayfaId=49" target="_blank" rel="noopener noreferrer">Trakya Tarımsal Araştırma Enstitüsü · Ayçiçeği tarımı ↗</a></article>
+      <article class="panel cultivation-card" data-crop="kanola kolza canola yağ bitkisi ekim münavebe toprak"><div class="cultivation-card-top"><span class="cultivation-icon" aria-hidden="true">🌱</span><span class="tag">YAĞ BİTKİSİ</span></div><h2>Kanola</h2><p>Enstitü rehberi Trakya’da kışlık kanola için <strong>Eylül ayında erken ekimi</strong> ve bitkinin kışa rozet döneminde girmesini öne çıkarıyor.</p><div class="cultivation-facts"><div><span>Öncelikli kontrol</span><strong>Drenaj ve çıkış</strong></div><div><span>Üretim notu</span><strong>Münavebeyi gözet</strong></div></div><details><summary>Rehber notları</summary><ul><li>Su biriken alanlar risk oluşturabilir; tarla tesviyesi ve drenajı gözden geçir.</li><li>Kış öncesi çıkış ve gelişimi tarlada takip et.</li><li>Toprak ve besin yönetimini analizle doğrula; gübre ve ilaç dozlarını rehber özetinden uygulama.</li></ul></details><a class="cultivation-source" href="https://arastirma.tarimorman.gov.tr/ttae/Sayfalar/Detay.aspx?SayfaId=57" target="_blank" rel="noopener noreferrer">Trakya Tarımsal Araştırma Enstitüsü · Kanola tarımı ↗</a></article>
+    </div>
+    <p class="cultivation-disclaimer">Tarihler, Enstitünün yayınladığı bölgesel rehberlerdeki başlangıç pencereleridir; kesin ekim talimatı değildir. Çeşit, ekim tarihi, tarla koşulları ve hava durumuna göre güncelle. Bitki koruma ve doz kararlarını güncel ruhsat etiketi ve yetkili ziraat mühendisiyle doğrula.</p>
+    <p class="cultivation-empty" id="cultivationEmpty" hidden>Bu aramayla eşleşen rehber yok.</p>
   </section>
   <section class="view" id="view-ai">
     <div class="heading ai-heading"><div><div class="eyebrow">EKİNVYA TARIM ASİSTANI</div><h1>AI Asistan</h1><p>Tarlaların, sezon kayıtların ve gerçekleşmiş ölçümlerin hakkında Türkçe soru sor.</p></div><span class="ai-model-badge"><span aria-hidden="true">✦</span><span id="aiModelName" class="ai-model-label">Gemini Flash · otomatik model seçimi</span></span></div>
@@ -395,6 +407,7 @@
   <button class="active" data-view="dashboard"><span>⌂</span>Ana Sayfa</button>
   <button data-view="fields"><span>▧</span>Parsellerim</button>
   <button data-view="costs"><span>₺</span>Maliyet</button>
+  <button data-view="cultivation"><span>♧</span>Rehber</button>
   <button data-view="weather"><span>☼</span>Hava Durumu</button>
   <button data-view="ai"><span>✦</span>AI Asistan</button>
   <button data-view="profile"><span>◉</span>Profil</button>
@@ -404,7 +417,7 @@
 <script src="./vendor/supabase.min.js" defer crossorigin="anonymous"></script>
 <script src="./supabase-config.js" defer></script>
 <script src="./cloud-storage.js" defer></script>
-<script src="./app.js?v=20261215-profile-ndvi-1" defer></script>
+<script src="./app.js?v=20261215-trakya-rehber-2" defer></script>
 <script src="./farm-costs.js" defer></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer crossorigin=""></script>
 <script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js" defer crossorigin=""></script>
