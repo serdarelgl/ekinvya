@@ -1,11 +1,12 @@
-const CACHE_NAME = "ekinvya-shell-v20";
+const CACHE_NAME = "ekinvya-shell-v21";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./aydinlatma.html",
-  "./styles.css?v=20261215-trakya-rehber-2",
-  "./app.js?v=20261215-trakya-rehber-2",
-  "./farm-costs.js",
+  "./styles.css?v=20261217-season-ledger-1",
+  "./app.js?v=20261217-season-ledger-1",
+  "./season-ledger.js?v=20261217-season-ledger-1",
+  "./farm-costs.js?v=20261217-season-ledger-1",
   "./field-map.js",
   "./parcel-detail.js?v=20261128-gemini-flash-lite-2",
   "./auth.js?v=20261130-login-validation-1",

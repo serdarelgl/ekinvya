@@ -531,3 +531,18 @@ body:not(.auth-locked):not(.auth-pending) :is(a,button,input,select,textarea):fo
 .weather-field-note{margin:10px 1px 0;color:#78837a;font-size:10px;line-height:1.6}
 @media(max-width:1000px){.cultivation-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.weather-field-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:720px){.cultivation-toolbar{grid-template-columns:1fr;gap:12px}.cultivation-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.cultivation-filter{padding:9px 6px;font-size:10px}.cultivation-grid{grid-template-columns:1fr}.cultivation-card>p{min-height:0}.weather-field-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.weather-field-grid .weather-report-metric:last-child{grid-column:1/-1}.mobilebar{overflow-x:auto;justify-content:flex-start}.mobilebar button{flex:1 0 13%;padding-inline:2px}}
+.season-record-scope{margin:8px 0 13px;padding:10px 12px;border:1px solid #d8e8dc;border-radius:10px;background:#f3f9f4;color:#315b3b;font-size:11px;line-height:1.5}
+.season-field-option{width:100%;border:1px solid #e2e9e2;color:inherit;text-align:left;cursor:pointer}
+.season-field-option:hover{border-color:#9dc6a7;background:#f4faf4}
+.season-field-option:focus-visible,.farm-cost-row-actions button:focus-visible{outline:3px solid #4a9764;outline-offset:2px}
+.season-field-copy{display:grid;gap:4px;min-width:0;flex:1}
+.season-field-copy small{color:var(--muted);font-size:10px;line-height:1.4}
+.profit-income-breakdown{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 11px}
+.profit-income-breakdown>span{display:flex;justify-content:space-between;gap:12px;min-width:min(180px,100%);padding:9px 11px;border:1px solid #e1e9e0;border-radius:10px;background:#f8faf7;color:#5c6b5d;font-size:10px}
+.profit-income-breakdown strong{color:#234a30;font-size:11px}
+.income-pill{border-color:#cbe8d3!important;background:#eff9f0!important;color:#267042!important}
+.farm-cost-row-actions{display:flex;align-items:center;gap:5px;min-width:max-content}
+.farm-cost-row-actions button{min-height:34px;padding:7px 9px;font-size:10px}
+.farm-cost-summary-note{align-self:end}
+.farm-cost-summary-note .cost-estimate-note{display:block;margin:0;padding:9px 10px;border:1px solid #e4ebe3;border-radius:10px;background:#fafcf9;font-weight:500}
+@media(max-width:720px){.season-record-scope{font-size:10px}.operation-form-actions{display:grid!important;grid-template-columns:1fr 1fr}.operation-form-actions>.primary,.operation-form-actions>button:last-child{grid-column:1/-1}.operation-form-actions>.primary{grid-row:1}.operation-form-actions>.secondary:last-child{grid-row:2}.operation-form-actions>#cancelOperationEdit:not([hidden]){grid-column:1/-1;grid-row:3}.profit-income-breakdown>span{flex:1 1 100%}.farm-cost-row-actions{flex-wrap:wrap}.farm-cost-row-actions button{flex:1}}

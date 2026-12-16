@@ -293,55 +293,95 @@ function getCosts(){try{return JSON.parse(localStorage.getItem(COST_KEY)||"[]")}
 window.ekinvyaGetCosts=getCosts;
 function setCosts(a){try{localStorage.setItem(COST_KEY,JSON.stringify(a));window.ekinvyaCloud?.queueSave();window.dispatchEvent(new CustomEvent("ekinvya:costs-updated"));return true}catch(e){toast("Maliyet kaydedilemedi. Tarayıcı depolamasını kontrol et.");return false}}
 window.ekinvyaSetCosts=setCosts;
-let curField=null,selYear=new Date().getFullYear();
-const yearOf=d=>parseInt(String(d).slice(0,4))||0;
+let curField=null,selYear="";
+const yearOf=d=>parseInt(String(d).slice(0,4),10)||0;
 const money=v=>`${fmt(v)} ₺`;
 const todayStr=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
 const fieldLabel=f=>[(f.ada||f.parsel)?`Ada ${f.ada||"-"} / Parsel ${f.parsel||"-"}`:"",f.crop].filter(Boolean).map(escapeHtml).join(" · ");
-function openField(id){curField=id;selYear=new Date().getFullYear();renderSeason();window.scrollTo({top:0})}
-$("selectedFieldOverview").addEventListener("click",event=>{const button=event.target.closest("[data-selected-field-action]");if(!button||!curField)return;const action=button.dataset.selectedFieldAction;if(action==="boundary")drawFieldBoundary(curField);else if(action==="ndvi")showNdvi(curField);else if(action==="cost")window.ekinvyaOpenFarmCostDialog?.(curField);else if(action==="costs")showView("costs")});
-function closeField(){curField=null;renderSeason()}
-function pickYear(y){selYear=y;$("siYear").value=String(y);renderSeason()}
-function delCost(id){setCosts(getCosts().filter(c=>c.id!==id));renderSeason()}
-function renderSeason(){
- const fields=getFields(),costs=getCosts(),now=new Date().getFullYear();
- const currentYearCosts=costs.filter(c=>yearOf(c.date)===now);
- $("statCost").textContent=money(currentYearCosts.reduce((s,c)=>s+c.amount,0));
- $("statCostHint").textContent=currentYearCosts.length?`${currentYearCosts.length} kayıtlı gider`:`${now} için gider kaydı yok`;
- if(curField&&!fields.some(f=>f.id===curField))curField=null;
- $("seasonList").hidden=!!curField;$("seasonDetail").hidden=!curField;
- if(!curField){
-  $("seasonFields").innerHTML=fields.length?fields.map(f=>{const t=costs.filter(c=>c.fieldId===f.id&&yearOf(c.date)===now).reduce((s,c)=>s+c.amount,0);return `<div class="quickitem" style="cursor:pointer" onclick="openField(${f.id})"><div class="quickicon">🌾</div><div><strong>${escapeHtml(f.name)} · ${fmt(f.area)} da</strong><small>${fieldLabel(f)||"Ada / parsel girilmedi"} · ${now} maliyeti: ${money(t)}</small></div><span class="arrow">›</span></div>`}).join(""):`<div class="emptyhint">Henüz tarla yok. Yukarıdan ilk tarlanı ekle.</div>`;
-  return}
- const f=fields.find(x=>x.id===curField),mine=costs.filter(c=>c.fieldId===f.id);
- const opYears=getOperations().filter(o=>o.fieldId===curField).map(o=>yearOf(o.date));const years=[...new Set([...mine.map(c=>yearOf(c.date)),...opYears,now,selYear])].sort((a,b)=>b-a);
- const ym=y=>mine.filter(c=>yearOf(c.date)===y),tot=ym(selYear).reduce((s,c)=>s+c.amount,0);
- $("sdTitle").textContent=f.name;$("sdSub").innerHTML=`${fieldLabel(f)||"Ada / parsel girilmedi"} · ${fmt(f.area)} da`;
- const latest=f.ndviHistory?.[0],latestObservation=latest?.observations?.at(-1),cropIcon={"Buğday":"🌾","Arpa":"🌿","Kanola":"🌼","Ayçiçeği":"🌻","Mısır":"🌽"}[f.crop]||"🌱";
- $("selectedFieldOverview").innerHTML=`<div class="selected-field-map-wrap"><button type="button" class="selected-field-map" data-selected-field-action="boundary" aria-label="${escapeHtml(f.name)} sınırını düzenle">${fieldPreview(f.geometry)}</button><span class="field-state-pill ${f.geometry?"is-ready":"is-pending"}">${f.geometry?"GeoJSON sınırı kayıtlı":"Sınır henüz çizilmedi"}</span></div><div class="selected-field-info"><div class="eyebrow">PARSEL ÖZETİ · ${escapeHtml(f.season||"SEZON BELİRTİLMEDİ")}</div><h2>${escapeHtml(f.name)}</h2><p>${escapeHtml(f.location||"Konum eklenmedi")} · ${escapeHtml(fieldLabel(f)||"Ada / parsel bilgisi yok")}</p><div class="selected-field-facts"><div><span>ÜRETİM ALANI</span><strong>${fmt(f.area)} da</strong><small>${fmt(num(f.area)/10,2)} ha</small></div><div><span>ÜRÜN</span><strong>${cropIcon} ${escapeHtml(f.crop||"Ürün seçilmedi")}</strong><small>${escapeHtml(f.season||"Sezon belirtilmedi")}</small></div><div><span>SENTINEL‑2 NDVI</span><strong>${latestObservation&&Number.isFinite(Number(latestObservation.mean))?Number(latestObservation.mean).toFixed(3):"—"}</strong><small>${latest?`Son sorgu ${new Date(latest.queriedAt).toLocaleDateString("tr-TR")}`:"Gerçek analiz henüz yok"}</small></div></div>${f.notes?`<p class="selected-field-notes">${escapeHtml(f.notes)}</p>`:""}<div class="selected-field-actions"><button class="primary" type="button" data-selected-field-action="boundary">${f.geometry?"Sınırı düzenle":"Haritada sınır çiz"}</button><button class="secondary" type="button" data-selected-field-action="ndvi"${f.geometry?"":" disabled"}>NDVI analizi</button><button class="secondary" type="button" data-selected-field-action="cost">Bu parsele gider ekle</button><button class="secondary" type="button" data-selected-field-action="costs">Maliyet tablosu</button></div></div>`;
- $("sdYearTag").textContent=`${selYear} SEZONU`;
- $("sdTotal").textContent=money(tot);$("sdPer").textContent=f.area>0?fmt(tot/f.area):"—";$("sdCount").textContent=ym(selYear).length;
- $("sdYears").innerHTML=years.map(y=>{const t=ym(y).reduce((s,c)=>s+c.amount,0);return `<tr${y===selYear?` style="background:#f2f8f3"`:""}><td>${y}</td><td>${fmt(t)}</td><td>${f.area>0?fmt(t/f.area):"—"}</td><td><button class="secondary" onclick="pickYear(${y})">Göster</button></td></tr>`}).join("");
- $("sdLedgerTitle").textContent=`${selYear} maliyet kayıtları`;
- const rows=ym(selYear).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
- $("sdRows").innerHTML=rows.length?rows.map(c=>`<tr><td>${new Date(c.date).toLocaleDateString("tr-TR")}</td><td>${escapeHtml(c.cat)}</td><td style="text-align:left">${escapeHtml(c.desc||"")}</td><td>${fmt(c.amount)}</td><td><button class="secondary" onclick="delCost(${c.id})">Sil</button></td></tr>`).join(""):`<tr><td colspan="5" class="emptyhint">Bu yıl için kayıt yok.</td></tr>`;
- const by={};ym(selYear).forEach(c=>by[c.cat]=(by[c.cat]||0)+c.amount);
- $("sdCats").innerHTML=tot>0?Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;font-size:12px"><span>${escapeHtml(k)}</span><span>${money(v)} · ${fmt(f.area>0?v/f.area:0)} ₺/da · %${fmt(v/tot*100)}</span></div><div style="height:6px;border-radius:4px;background:var(--mint);margin-top:5px"><div style="height:6px;border-radius:4px;background:var(--green2);width:${v/tot*100}%"></div></div></div>`).join(""):"";
- // Keep the existing cost ledger aligned with the selected season.
- $("siYear").value=String(selYear);
- loadSeasonInfo();
- renderOperations();
- renderProfitability();
-}
-$("cCat").innerHTML=CATS.map(c=>`<option>${c}</option>`).join("");$("cDate").value=todayStr();
-$("opDate").value=todayStr();
-
 const SEASON_DATA_KEY="tarla360_season_data_v1";
+const seasonModel=window.EkinvyaSeasonModel;
 const OPERATION_KEY="tarla360_operations_v1";
 function getSeasonData(){try{return JSON.parse(localStorage.getItem(SEASON_DATA_KEY)||"{}")}catch(e){return{}}}
 function setSeasonData(o){try{localStorage.setItem(SEASON_DATA_KEY,JSON.stringify(o));window.ekinvyaCloud?.queueSave();return true}catch(e){toast("Sezon bilgileri kaydedilemedi.");return false}}
 function getOperations(){try{return JSON.parse(localStorage.getItem(OPERATION_KEY)||"[]")}catch(e){return[]}}
 function setOperations(a){try{localStorage.setItem(OPERATION_KEY,JSON.stringify(a));window.ekinvyaCloud?.queueSave();return true}catch(e){toast("İşlem kaydedilemedi.");return false}}
+window.ekinvyaGetOperations=getOperations;
+window.ekinvyaSetOperations=setOperations;
+window.ekinvyaSyncCostLedgerChange=function(cost,deleted=false){
+ const operations=getOperations(),linked=operations.filter(row=>String(row.costId)===String(cost?.id));
+ if(!linked.length)return true;
+ const next=operations.map(row=>String(row.costId)!==String(cost.id)?row:deleted
+  ?{...row,cost:0,costId:null}
+  :{...row,cost:num(cost.amount),date:cost.date||row.date,seasonId:normalizeSeasonId(cost.seasonId)||recordSeasonId(cost)});
+ return setOperations(next);
+};
+function normalizeSeasonId(value){return seasonModel.normalizeSeasonId(value)}
+function defaultSeasonId(date=new Date()){return seasonModel.defaultSeasonId(date)}
+function seasonLabel(seasonId){return seasonModel.seasonLabel(seasonId)}
+function seasonSortValue(seasonId){return seasonModel.seasonSortValue(seasonId)}
+function seasonKey(fieldId,seasonId){return seasonModel.seasonKey(fieldId,seasonId)}
+function fieldSeasonId(field){return seasonModel.fieldSeasonId(field)}
+function recordSeasonId(record){return seasonModel.recordSeasonId(record,getFields())}
+function getSeasonOptions(fieldId){return seasonModel.seasonOptions({fieldId,fields:getFields(),costs:getCosts(),operations:getOperations(),seasonData:getSeasonData()})}
+function seasonDataFor(fieldId,seasonId){return seasonModel.seasonDataFor(fieldId,seasonId,getSeasonData())}
+function saveSeasonData(fieldId,seasonId,data){
+ const all=getSeasonData(),key=seasonKey(fieldId,seasonId),range=String(seasonId).match(/^(\d{4})\/(\d{4})$/);
+ const legacy=range?all[seasonKey(fieldId,range[1])]||{}:{};
+ all[key]={...legacy,...(all[key]||{}),...data};
+ return setSeasonData(all);
+}
+function getSeasonCosts(fieldId,seasonId){return getCosts().filter(row=>String(row.fieldId??row.parcelId??row.parcel_id)===String(fieldId)&&recordSeasonId(row)===String(seasonId))}
+function getSeasonOperations(fieldId,seasonId){return getOperations().filter(row=>String(row.fieldId??row.parcelId??row.parcel_id)===String(fieldId)&&recordSeasonId(row)===String(seasonId))}
+const incomeTypes=seasonModel.incomeTypes;
+function getSeasonSummary(fieldId,seasonId){
+ return seasonModel.summarize({fieldId,seasonId,fields:getFields(),costs:getCosts(),operations:getOperations(),seasonData:getSeasonData()});
+}window.ekinvyaGetSeasonOptions=getSeasonOptions;
+window.ekinvyaRecordSeasonId=recordSeasonId;
+window.ekinvyaSeasonLabel=seasonLabel;
+window.ekinvyaGetSeasonSummary=getSeasonSummary;
+window.ekinvyaGetSeasonData=()=>getSeasonData();
+function selectedSeasonYear(){return normalizeSeasonId($("siYear").value)||selYear||defaultSeasonId()}
+function openField(id){const field=getFields().find(row=>String(row.id)===String(id));curField=field?.id??id;const options=getSeasonOptions(curField);selYear=fieldSeasonId(field)||options[0]||defaultSeasonId();renderSeason();window.scrollTo({top:0})}
+$("selectedFieldOverview").addEventListener("click",event=>{const button=event.target.closest("[data-selected-field-action]");if(!button||!curField)return;const action=button.dataset.selectedFieldAction;if(action==="boundary")drawFieldBoundary(curField);else if(action==="ndvi")showNdvi(curField);else if(action==="cost")window.ekinvyaOpenFarmCostDialog?.(curField);else if(action==="costs")showView("costs")});
+function closeField(){curField=null;renderSeason()}
+function pickYear(seasonId){selYear=normalizeSeasonId(seasonId)||String(seasonId);$("siYear").value=selYear;renderSeason()}
+function delCost(id){const cost=getCosts().find(row=>String(row.id)===String(id)),previousOps=getOperations();if(setCosts(getCosts().filter(c=>String(c.id)!==String(id)))){if(cost&&!window.ekinvyaSyncCostLedgerChange(cost,true))setOperations(previousOps);renderSeason();window.ekinvyaRenderFarmCosts?.();renderFields()}}
+function renderSeason(){
+ const fields=getFields(),current=defaultSeasonId(),currentYearCosts=getCosts().filter(cost=>recordSeasonId(cost)===current);
+ $("statCost").textContent=money(currentYearCosts.reduce((s,c)=>s+num(c.amount),0));
+ $("statCostHint").textContent=currentYearCosts.length?`${seasonLabel(current)} · ${currentYearCosts.length} kayıtlı gider`:`${seasonLabel(current)} için gider kaydı yok`;
+ if(curField&&!fields.some(f=>String(f.id)===String(curField)))curField=null;
+ $("seasonList").hidden=!!curField;$("seasonDetail").hidden=!curField;
+ if(!curField){
+  $("seasonFields").innerHTML=fields.length?fields.map(f=>{const season=fieldSeasonId(f)||current,t=getSeasonCosts(f.id,season).reduce((s,c)=>s+num(c.amount),0);return `<button class="quickitem season-field-option" type="button" data-open-season-field="${escapeHtml(f.id)}"><span class="quickicon" aria-hidden="true">🌾</span><span class="season-field-copy"><strong>${escapeHtml(f.name)} · ${fmt(f.area)} da</strong><small>${fieldLabel(f)||"Ada / parsel girilmedi"} · ${seasonLabel(season)} gideri: ${money(t)}</small></span><span class="arrow" aria-hidden="true">›</span></button>`}).join(""):`<div class="emptyhint">Henüz tarla yok. Yukarıdan ilk tarlanı ekle.</div>`;
+  return}
+ const f=fields.find(x=>String(x.id)===String(curField));if(!f)return;
+ const options=getSeasonOptions(curField);if(!options.includes(selYear))selYear=fieldSeasonId(f)||options[0]||current;
+ const seasonId=selYear,seasonCosts=getSeasonCosts(curField,seasonId),summary=getSeasonSummary(curField,seasonId);
+ $("sdTitle").textContent=f.name;$("sdSub").innerHTML=`${fieldLabel(f)||"Ada / parsel girilmedi"} · ${fmt(f.area)} da`;
+ const activeCrop=seasonDataFor(curField,seasonId).crop||((fieldSeasonId(f)===seasonId)?f.crop:"");
+ const latest=f.ndviHistory?.[0],latestObservation=latest?.observations?.at(-1),cropIcon={"Buğday":"🌾","Arpa":"🌿","Kanola":"🌼","Ayçiçeği":"🌻","Mısır":"🌽"}[activeCrop]||"🌱";
+ $("selectedFieldOverview").innerHTML=`<div class="selected-field-map-wrap"><button type="button" class="selected-field-map" data-selected-field-action="boundary" aria-label="${escapeHtml(f.name)} sınırını düzenle">${fieldPreview(f.geometry)}</button><span class="field-state-pill ${f.geometry?"is-ready":"is-pending"}">${f.geometry?"GeoJSON sınırı kayıtlı":"Sınır henüz çizilmedi"}</span></div><div class="selected-field-info"><div class="eyebrow">PARSEL ÖZETİ · ${escapeHtml(seasonLabel(seasonId))}</div><h2>${escapeHtml(f.name)}</h2><p>${escapeHtml(f.location||"Konum eklenmedi")} · ${escapeHtml(fieldLabel(f)||"Ada / parsel bilgisi yok")}</p><div class="selected-field-facts"><div><span>ÜRETİM ALANI</span><strong>${fmt(f.area)} da</strong><small>${fmt(num(f.area)/10,2)} ha</small></div><div><span>ÜRÜN · ${escapeHtml(seasonLabel(seasonId))}</span><strong>${cropIcon} ${escapeHtml(activeCrop||"Ürün seçilmedi")}</strong><small>${escapeHtml(seasonId)}</small></div><div><span>SENTINEL‑2 NDVI</span><strong>${latestObservation&&Number.isFinite(Number(latestObservation.mean))?Number(latestObservation.mean).toFixed(3):"—"}</strong><small>${latest?`Son sorgu ${new Date(latest.queriedAt).toLocaleDateString("tr-TR")}`:"Gerçek analiz henüz yok"}</small></div></div>${f.notes?`<p class="selected-field-notes">${escapeHtml(f.notes)}</p>`:""}<div class="selected-field-actions"><button class="primary" type="button" data-selected-field-action="boundary">${f.geometry?"Sınırı düzenle":"Haritada sınır çiz"}</button><button class="secondary" type="button" data-selected-field-action="ndvi"${f.geometry?"":" disabled"}>NDVI analizi</button><button class="secondary" type="button" data-selected-field-action="cost">Bu parsele gider ekle</button><button class="secondary" type="button" data-selected-field-action="costs">Maliyet tablosu</button></div></div>`;
+ $("seasonRecordScope").textContent=`Kayıt kapsamı: ${f.name} · ${seasonLabel(seasonId)}. Bu ekrandan eklenen işlem, gider ve gelirler bu tarlaya ve sezona bağlanır.`;
+ $("sdYearTag").textContent=seasonLabel(seasonId).toLocaleUpperCase("tr-TR");
+ $("sdTotal").textContent=money(summary.totalCost);$("sdPer").textContent=summary.costPerDa==null?"Alan eksik":fmt(summary.costPerDa);$("sdCount").textContent=seasonCosts.length;
+ $("sdYears").innerHTML=options.map(id=>{const row=getSeasonSummary(curField,id);return `<tr${id===seasonId?` style="background:#f2f8f3"`:""}><td>${escapeHtml(seasonLabel(id))}</td><td>${fmt(row.totalCost)}</td><td>${row.costPerDa==null?"Alan eksik":`${fmt(row.costPerDa)} ₺/da`}</td><td><button class="secondary" type="button" data-pick-season="${escapeHtml(id)}" aria-label="${escapeHtml(seasonLabel(id))} sezonunu göster"${id===seasonId?" aria-current=\"true\"":""}>${id===seasonId?"Seçili":"Göster"}</button></td></tr>`}).join("");
+ $("sdLedgerTitle").textContent=`${seasonLabel(seasonId)} gider kayıtları`;
+ const rows=seasonCosts.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+ $("sdRows").innerHTML=rows.length?rows.map(c=>`<tr><td>${c.date?new Date(`${c.date}T12:00:00`).toLocaleDateString("tr-TR"):"—"}</td><td>${escapeHtml(seasonLabel(recordSeasonId(c)))}</td><td>${escapeHtml(c.cat||"Diğer")}</td><td style="text-align:left">${escapeHtml(c.desc||"")}</td><td>${money(c.amount)}</td><td><button class="secondary" type="button" data-season-cost-edit="${escapeHtml(c.id)}" aria-label="${escapeHtml(c.cat||"Diğer")} giderini düzenle">Düzenle</button><button class="farm-cost-delete" type="button" data-season-cost-delete="${escapeHtml(c.id)}" aria-label="${escapeHtml(c.cat||"Diğer")} giderini sil">Sil</button></td></tr>`).join(""):`<tr><td colspan="6" class="emptyhint">Bu sezonda henüz gider kaydı yok.</td></tr>`;
+ const by={};seasonCosts.forEach(c=>by[c.cat||"Diğer"]=(by[c.cat||"Diğer"]||0)+num(c.amount));
+ $("sdCats").innerHTML=summary.totalCost>0?Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;font-size:12px"><span>${escapeHtml(k)}</span><span>${money(v)} · ${summary.costPerDa==null?"Alan eksik":`${fmt(v/f.area)} ₺/da`} · %${fmt(v/summary.totalCost*100)}</span></div><div style="height:6px;border-radius:4px;background:var(--mint);margin-top:5px"><div style="height:6px;border-radius:4px;background:var(--green2);width:${v/summary.totalCost*100}%"></div></div></div>`).join(""):"";
+ const seasonSelect=$("siYear");seasonSelect.innerHTML=options.map(id=>`<option value="${escapeHtml(id)}">${escapeHtml(seasonLabel(id))}</option>`).join("");seasonSelect.value=seasonId;
+ $("operationSeasonTag").textContent=seasonLabel(seasonId).toLocaleUpperCase("tr-TR");
+ loadSeasonInfo();
+ renderOperations();
+ renderProfitability();
+}
+$("seasonFields").addEventListener("click",event=>{const button=event.target.closest("[data-open-season-field]");if(button)openField(button.dataset.openSeasonField)});
+$("sdYears").addEventListener("click",event=>{const button=event.target.closest("[data-pick-season]");if(button)pickYear(button.dataset.pickSeason)});
+$("sdRows").addEventListener("click",event=>{const edit=event.target.closest("[data-season-cost-edit]"),remove=event.target.closest("[data-season-cost-delete]");if(edit)window.ekinvyaOpenFarmCostDialog?.(curField,edit.dataset.seasonCostEdit);if(remove)delCost(remove.dataset.seasonCostDelete)});
+$("cCat").innerHTML=CATS.map(c=>`<option>${c}</option>`).join("");$("cDate").value=todayStr();
+$("opDate").value=todayStr();
 window.ekinvyaDeleteParcelData=async function(parcelId){
  const id=String(parcelId),previous={fields:getFields(),costs:getCosts(),operations:getOperations(),seasonData:getSeasonData(),curField};
  const nextFields=previous.fields.filter(field=>String(field.id)!==id);
@@ -456,80 +496,88 @@ function filterCultivationCards(){
 }
 $("cultivationSearch")?.addEventListener("input",filterCultivationCards);
 document.querySelectorAll("[data-cultivation-filter]").forEach(button=>button.addEventListener("click",()=>{activeCultivationFilter=button.dataset.cultivationFilter;document.querySelectorAll("[data-cultivation-filter]").forEach(item=>{const active=item===button;item.classList.toggle("active",active);item.setAttribute("aria-pressed",String(active))});filterCultivationCards()}));
-function seasonKey(fieldId,year){return `${fieldId}_${year}`}
-function selectedSeasonYear(){return parseInt($("siYear").value,10)||selYear||new Date().getFullYear()}
-function seasonDataFor(fieldId,year){return getSeasonData()[seasonKey(fieldId,year)]||{}}
-function saveSeasonData(fieldId,year,data){const all=getSeasonData();all[seasonKey(fieldId,year)]={...(all[seasonKey(fieldId,year)]||{}),...data};return setSeasonData(all)}
 function focusDiary(){showView("season");if(curField){setTimeout(()=>{const el=$("operationPanel");if(el)el.scrollIntoView({behavior:"smooth",block:"start"})},80)}else{toast("Önce Sezon Takibi bölümünden bir tarla seç.")}}
 function focusProfit(){showView("season");if(curField){setTimeout(()=>{const el=$("profitPanel");if(el)el.scrollIntoView({behavior:"smooth",block:"start"})},80)}else{toast("Önce Sezon Takibi bölümünden bir tarla seç.")}}
 function focusSeasonHistory(){showView("season");if(curField){setTimeout(()=>{const el=$("seasonHistoryPanel");if(el)el.scrollIntoView({behavior:"smooth",block:"start"})},80)}else{toast("Önce Sezon Takibi bölümünden bir tarla seç.")}}
 function loadSeasonInfo(){
  if(!curField)return;
- const year=selectedSeasonYear(),d=seasonDataFor(curField,year),f=getFields().find(x=>x.id===curField);
- if(f&&f.crop&&[...$("siCrop").options].some(o=>o.value===f.crop))$("siCrop").value=f.crop;
- $("siYear").value=String(year);
- $("siYield").value=d.yieldKgDa??"";
- $("siPrice").value=d.pricePerKg??"";
- $("siSupport").value=d.support??"";
- $("siRevenueOther").value=d.otherRevenue??"";
+ const seasonId=selectedSeasonYear(),d=seasonDataFor(curField,seasonId),f=getFields().find(x=>String(x.id)===String(curField));
+ const crop=d.crop||((fieldSeasonId(f)===seasonId)?f?.crop:"");
+ if(crop&&[...$("siCrop").options].some(o=>o.value===crop))$("siCrop").value=crop;else $("siCrop").selectedIndex=0;
+ $("siYear").value=seasonId;
+ $("siHarvest").value=d.harvestKg??(d.yieldKgDa&&num(f?.area)?num(d.yieldKgDa)*num(f.area):"");
 }
 function renderOperations(){
  if(!curField)return;
- const year=selectedSeasonYear();
- const ops=getOperations().filter(o=>o.fieldId===curField&&yearOf(o.date)===year).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
- $("operationRows").innerHTML=ops.length?ops.map(o=>`<tr><td>${new Date(o.date).toLocaleDateString("tr-TR")}</td><td><span class="pill">${escapeHtml(o.type)}</span></td><td style="text-align:left;white-space:normal;min-width:150px">${escapeHtml(o.desc)}</td><td>${o.qty==null||o.qty===""?"—":`${fmt(o.qty)} ${escapeHtml(o.unit||"")}`}</td><td>${o.cost>0?money(o.cost):"—"}</td><td><button class="secondary" onclick="deleteOperation(${o.id})">Sil</button></td></tr>`).join(""):`<tr><td colspan="6" class="emptyhint">Bu sezonda henüz işlem kaydı yok.</td></tr>`;
+ const seasonId=selectedSeasonYear(),ops=getSeasonOperations(curField,seasonId).slice().sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+ $("operationRows").innerHTML=ops.length?ops.map(o=>{const income=Object.hasOwn(incomeTypes,o.type),value=income?num(o.income??o.cost):num(o.cost),context=`${o.type}: ${o.desc||"işlem"}`;return `<tr><td>${o.date?new Date(`${o.date}T12:00:00`).toLocaleDateString("tr-TR"):"—"}</td><td>${escapeHtml(seasonLabel(recordSeasonId(o)))}</td><td><span class="pill ${income?"income-pill":""}">${escapeHtml(o.type)}</span></td><td style="text-align:left;white-space:normal;min-width:150px">${escapeHtml(o.desc)}</td><td>${o.qty==null||o.qty===""?"—":`${fmt(o.qty)} ${escapeHtml(o.unit||"")}`}</td><td>${value>0?`${money(value)} · ${income?"gelir":"gider"}`:"—"}</td><td><button class="secondary" type="button" data-operation-edit="${escapeHtml(o.id)}" aria-label="${escapeHtml(context)} işlemini düzenle">Düzenle</button><button class="farm-cost-delete" type="button" data-operation-delete="${escapeHtml(o.id)}" aria-label="${escapeHtml(context)} işlemini sil">Sil</button></td></tr>`}).join(""):`<tr><td colspan="7" class="emptyhint">Bu sezonda henüz işlem kaydı yok.</td></tr>`;
 }
+let editingOperationId=null;
+function resetOperationForm(){editingOperationId=null;$("operationForm").reset();$("opDate").value=todayStr();$("opType").value="Ekim";$("opUnit").value="kg/da";$("saveOperationButton").textContent="＋ İşlemi kaydet";$("cancelOperationEdit").hidden=true;updateOperationAmountLabel()}
+function updateOperationAmountLabel(){const type=$("opType").value,isIncome=Object.hasOwn(incomeTypes,type);$("opCostLabel").textContent=isIncome?`${type} tutarı (₺, toplam)`:"İşlem gideri (₺, toplam)";$("opCost").placeholder=isIncome?"Örn. 25000":"Örn. 12500";$("opAmount").required=/hasat/i.test(type);if(/hasat/i.test(type))$("opUnit").value="kg toplam";else if(type==="Ürün satışı"||type==="Saman satışı")$("opUnit").value="kg toplam";else if(type==="Destek geliri"||type==="Diğer gelir")$("opUnit").value="—"}
+function editOperation(id){const op=getOperations().find(row=>String(row.id)===String(id));if(!op)return;editingOperationId=op.id;$("opDate").value=op.date||todayStr();$("opType").value=op.type||"Diğer";$("opDesc").value=op.desc||"";$("opAmount").value=op.qty??"";$("opUnit").value=op.unit||"kg/da";$("opCost").value=op.income??op.cost??"";updateOperationAmountLabel();$("saveOperationButton").textContent="Değişikliği kaydet";$("cancelOperationEdit").hidden=false;$("opDate").focus()}
 function deleteOperation(id){
- const op=getOperations().find(o=>o.id===id);
- setOperations(getOperations().filter(o=>o.id!==id));
- if(op&&op.cost>0&&op.costId){setCosts(getCosts().filter(c=>c.id!==op.costId))}
- renderSeason();toast("İşlem kaydı silindi.");
+ const op=getOperations().find(o=>String(o.id)===String(id));if(!op)return;
+ const previousOps=getOperations(),previousCosts=getCosts(),nextOps=previousOps.filter(o=>String(o.id)!==String(id));
+ const nextCosts=op.costId?previousCosts.filter(c=>String(c.id)!==String(op.costId)):previousCosts;
+ if(!setOperations(nextOps)||!setCosts(nextCosts)){setOperations(previousOps);setCosts(previousCosts);toast("İşlem silinemedi; kayıtlar geri yüklendi.");return}
+ if(String(editingOperationId)===String(id))resetOperationForm();renderSeason();window.ekinvyaRenderFarmCosts?.();renderFields();toast("İşlem ve bağlı gider güncellendi.");
 }
 function renderProfitability(){
  if(!curField)return;
- const f=getFields().find(x=>x.id===curField);if(!f)return;
- const year=selectedSeasonYear(),d=seasonDataFor(curField,year);
- const costs=getCosts().filter(c=>c.fieldId===curField&&yearOf(c.date)===year).reduce((s,c)=>s+(Number(c.amount)||0),0);
- const y=num(d.yieldKgDa),p=num(d.pricePerKg),support=num(d.support),other=num(d.otherRevenue);
- const revenue=(y>0&&p>=0?y*f.area*p:0)+support+other;
- const hasYield=y>0&&p>0;
- const net=revenue-costs;
- const be=y>0?Math.max(0,(costs-support-other)/(f.area*y)):null;
- $("profitCost").textContent=money(costs);
- $("profitRevenue").textContent=hasYield||support>0||other>0?money(revenue):"—";
- $("profitNet").textContent=hasYield||support>0||other>0?money(net):"—";
- $("profitNetLabel").textContent=hasYield||support>0||other>0?(net>=0?"Net kâr":"Net zarar"):"Gelir bilgisi bekleniyor";
- $("profitBreakEven").textContent=be==null?"—":fmt(be);
- $("profitPerDa").textContent=`Dekara maliyet: ${f.area>0?fmt(costs/f.area):"—"} ₺/da`;
- $("profitYieldNote").textContent=hasYield?`Verim ${fmt(y)} kg/da · satış ${fmt(p)} ₺/kg`:"Verim ve satış fiyatı girildiğinde ürün geliri hesaplanır.";
+ const summary=getSeasonSummary(curField,selectedSeasonYear()),areaReady=summary.area>0;
+ $("profitCost").textContent=money(summary.totalCost);$("profitRevenue").textContent=money(summary.income);$("profitNet").textContent=money(summary.net);
+ $("profitNetLabel").textContent=summary.hasRecordedIncome?(summary.net>=0?"Kaydedilen gelir ve gider farkı · pozitif":"Kaydedilen gelir ve gider farkı · negatif"):"Kaydedilen gelir ve gider farkı · satış kaydı eksik olabilir";
+ $("profitBreakEven").textContent=summary.breakEvenPrice==null?"—":fmt(summary.breakEvenPrice);
+ $("profitProductIncome").textContent=money(summary.productIncome);$("profitStrawIncome").textContent=money(summary.strawIncome);$("profitSupportIncome").textContent=money(summary.supportIncome);$("profitOtherIncome").textContent=money(summary.otherIncome);
+ $("profitPerDa").textContent=`Dekara maliyet: ${areaReady?`${fmt(summary.totalCost/summary.area)} ₺/da`:"Alan girilmemiş; dekara hesap yapılamıyor"}`;
+ $("profitYieldNote").textContent=areaReady?(summary.harvestKg>0?`Hasat ${fmt(summary.harvestKg)} kg · verim ${fmt(summary.yieldKgDa)} kg/da`:"Hasat kaydı yok; dekara verim hesaplanamıyor."):"Alan girilmemiş; dekara verim hesaplanamıyor.";
 }
 
-$("siYear").innerHTML=[...new Set([new Date().getFullYear()-1,new Date().getFullYear(),new Date().getFullYear()+1,new Date().getFullYear()+2])].sort((a,b)=>a-b).map(y=>`<option value="${y}">${y}/${String(y+1).slice(-2)}</option>`).join("");
-$("siYear").value=String(new Date().getFullYear());
+$("createNextSeason").addEventListener("click",()=>{
+ if(!curField){toast("Önce bir tarla seç.");return}
+ const options=getSeasonOptions(curField),endYears=options.map(id=>{const match=id.match(/^(\d{4})\/(\d{4})$/);return match?Number(match[2]):Number(id)}).filter(Number.isFinite);
+ let start=Math.max(new Date().getFullYear(),...endYears),next=`${start}/${start+1}`;
+ while(options.includes(next)){start++;next=`${start}/${start+1}`}
+ if(!seasonDataFor(curField,next).createdAt&&!saveSeasonData(curField,next,{createdAt:new Date().toISOString(),crop:""})){toast("Yeni sezon cihazda kaydedilemedi.");return}
+ selYear=next;renderSeason();toast(`${seasonLabel(next)} açıldı. Önce ürünü ve sezon bilgilerini kaydet.`);
+});
 $("seasonInfoForm").addEventListener("submit",e=>{
  e.preventDefault();if(!curField){toast("Önce bir tarla seç.");return}
- const year=selectedSeasonYear(),crop=$("siCrop").value;
- const data={crop,yieldKgDa:num($("siYield").value),pricePerKg:num($("siPrice").value),support:num($("siSupport").value),otherRevenue:num($("siRevenueOther").value)};
- if(saveSeasonData(curField,year,data)){
+ const seasonId=selectedSeasonYear(),crop=$("siCrop").value,harvestText=$("siHarvest").value,harvestKg=harvestText===""?null:num(harvestText);
+ if(harvestKg!=null&&(!Number.isFinite(harvestKg)||harvestKg<0)){toast("Hasat miktarı sıfır veya pozitif olmalı.");return}
+ const data={...seasonDataFor(curField,seasonId),crop,harvestKg,updatedAt:new Date().toISOString()};
+ if(saveSeasonData(curField,seasonId,data)){
    const fields=getFields(),i=fields.findIndex(f=>f.id===curField);
-   if(i>=0){fields[i].crop=crop;fields[i].season=$("siYear").selectedOptions[0]?.textContent||String(year);setFields(fields);renderFields()}
-   selYear=year;renderSeason();toast("Sezon bilgileri kaydedildi.");
+   if(i>=0&&(!fieldSeasonId(fields[i])||seasonSortValue(seasonId)>=seasonSortValue(fieldSeasonId(fields[i])))){fields[i].crop=crop;fields[i].season=seasonId;setFields(fields);renderFields()}
+   selYear=seasonId;renderSeason();window.ekinvyaRenderFarmCosts?.();toast("Sezon bilgileri kaydedildi.");
  }
 });
 $("siYear").addEventListener("change",()=>{if(!curField)return;selYear=selectedSeasonYear();renderSeason()});
+$("opType").addEventListener("change",updateOperationAmountLabel);
+$("cancelOperationEdit").addEventListener("click",resetOperationForm);
+$("operationRows").addEventListener("click",event=>{const edit=event.target.closest("[data-operation-edit]"),remove=event.target.closest("[data-operation-delete]");if(edit)editOperation(edit.dataset.operationEdit);if(remove)deleteOperation(remove.dataset.operationDelete)});
 $("operationForm").addEventListener("submit",e=>{
  e.preventDefault();if(!curField){toast("Önce bir tarla seç.");return}
- const date=$("opDate").value,desc=$("opDesc").value.trim(),cost=num($("opCost").value);
+ const date=$("opDate").value,desc=$("opDesc").value.trim(),amount=num($("opCost").value),type=$("opType").value,seasonId=selectedSeasonYear(),isIncome=Object.hasOwn(incomeTypes,type),qtyText=$("opAmount").value;
  if(!date||!desc){toast("İşlem tarihi ve açıklaması zorunludur.");return}
- const ops=getOperations(),id=Date.now(),costId=cost>0?id+1:null;
- const op={id,fieldId:curField,date,type:$("opType").value,desc,qty:$("opAmount").value===""?null:num($("opAmount").value),unit:$("opUnit").value,cost,costId};
- if(cost>0){const costs=getCosts();costs.push({id:costId,fieldId:curField,date,cat:op.type==="Gübreleme"?"Üst gübre":op.type==="İlaçlama"?"İlaç (genel)":op.type==="Biçerdöver / Hasat"?"Makine / Hizmet":op.type==="İşçilik"?"İşçilik":op.type==="Sulama"?"Sulama":"Diğer",desc:`İşlem defteri: ${desc}`,amount:cost});if(!setCosts(costs))return}
- ops.push(op);
- if(setOperations(ops)){selYear=yearOf(date);$("siYear").value=String(selYear);$("opDesc").value="";$("opAmount").value="";$("opCost").value="";renderSeason();toast(cost>0?"İşlem ve maliyeti kaydedildi.":"İşlem defterine kaydedildi.")};
+ if(isIncome&&!(amount>0)){toast("Gelir kaydı için sıfırdan büyük tutar gerekli.");return}
+ if(/hasat/i.test(type)&&(!(num(qtyText)>0)||!["kg toplam","kg/da"].includes($("opUnit").value))){toast("Hasat verimi için miktarı kg toplam veya kg/da olarak gir.");return}
+ const previousOps=getOperations(),previousCosts=getCosts(),previousSeasonData=getSeasonData(),existing=editingOperationId?previousOps.find(row=>String(row.id)===String(editingOperationId)):null;
+ const id=existing?.id??Date.now(),costId=!isIncome&&amount>0?(existing?.costId??`${id}-gider`):null;
+ const op={...(existing||{}),id,fieldId:curField,seasonId,date,type,desc,qty:qtyText===""?null:num(qtyText),unit:$("opUnit").value,cost:isIncome?0:amount,income:isIncome?amount:0,costId};
+ const nextOps=existing?previousOps.map(row=>String(row.id)===String(id)?op:row):[...previousOps,op];
+ const nextCosts=previousCosts.filter(row=>!existing?.costId||String(row.id)!==String(existing.costId));
+ if(!isIncome&&amount>0){const cat=type==="Gübreleme"?"Üst gübre":type==="İlaçlama"?"İlaç (genel)":/hasat/i.test(type)?"Makine / Hizmet":type==="İşçilik"?"İşçilik":type==="Sulama"?"Sulama":type==="Nakliye"?"Nakliye":"Diğer";nextCosts.push({id:costId,fieldId:curField,seasonId,date,cat,desc:`İşlem defteri: ${desc}`,amount})}
+ let nextSeasonData=previousSeasonData;
+ if(isIncome){const key=seasonKey(curField,seasonId),saved=previousSeasonData[key]||{};nextSeasonData={...previousSeasonData,[key]:{...saved,incomeOverrides:{...(saved.incomeOverrides||{}),[type]:true}}}}
+ const stored=(isIncome?setSeasonData(nextSeasonData):true)&&setCosts(nextCosts)&&setOperations(nextOps);
+ if(!stored){setSeasonData(previousSeasonData);setCosts(previousCosts);setOperations(previousOps);toast("Kayıt kaydedilemedi; önceki veriler korundu.");return}
+ selYear=seasonId;resetOperationForm();renderSeason();window.ekinvyaRenderFarmCosts?.();renderFields();toast(isIncome?"Gelir kaydı seçili sezonla kaydedildi.":amount>0?"İşlem ve gider seçili sezonla kaydedildi.":"İşlem seçili sezonla kaydedildi.");
 });
 $("seasonFieldForm").addEventListener("submit",e=>{e.preventDefault();const name=$("sfName").value.trim(),area=num($("sfArea").value);if(!name||!(area>0)){toast("Tarla adı ve dekar zorunludur.");return}const a=getFields(),id=Date.now();a.unshift({id,name,area,ada:$("sfAda").value.trim(),parsel:$("sfParsel").value.trim(),crop:"",location:"",season:"",notes:"",createdAt:new Date().toISOString()});if(setFields(a)){$("seasonFieldForm").reset();renderFields();openField(id);toast("Tarla kaydedildi. Şimdi maliyetleri girebilirsin.")}});
-$("costForm").addEventListener("submit",e=>{e.preventDefault();const amount=num($("cAmt").value),date=$("cDate").value;if(!(amount>0)||!date){toast("Tarih ve geçerli bir tutar gir.");return}const a=getCosts();a.push({id:Date.now(),fieldId:curField,date,cat:$("cCat").value,desc:$("cDesc").value.trim(),amount});if(setCosts(a)){selYear=yearOf(date);$("cAmt").value="";$("cDesc").value="";renderSeason();toast("Maliyet eklendi.")}});
-$("npkCostBtn").addEventListener("click",()=>{const f=getFields().find(x=>x.id===curField),c=costOf(calc());if(!f||c.per==null){toast("Önce NPK hesabı yap ve Maliyet & fiyatlar bölümünde gübre fiyatlarını gir.");return}const a=getCosts(),date=$("cDate").value||todayStr();a.push({id:Date.now(),fieldId:f.id,date,cat:"Gübre",desc:`NPK hesabı (${fmt(c.per)} ₺/da)`,amount:c.per*f.area});if(setCosts(a)){selYear=yearOf(date);renderSeason();toast("Gübre maliyeti eklendi.")}});
+$("costForm").addEventListener("submit",e=>{e.preventDefault();const amount=num($("cAmt").value),date=$("cDate").value;if(!(amount>0)||!date||!curField){toast("Parsel, sezon, tarih ve geçerli tutar gerekli.");return}const a=getCosts();a.push({id:Date.now(),fieldId:curField,seasonId:selectedSeasonYear(),date,cat:$("cCat").value,desc:$("cDesc").value.trim(),amount});if(setCosts(a)){$("cAmt").value="";$("cDesc").value="";renderSeason();window.ekinvyaRenderFarmCosts?.();toast("Gider seçili tarla ve sezona kaydedildi.")}});
+$("npkCostBtn").addEventListener("click",()=>{const f=getFields().find(x=>String(x.id)===String(curField)),c=costOf(calc());if(!f||c.per==null){toast("Önce NPK hesabı yap ve Maliyet & fiyatlar bölümünde gübre fiyatlarını gir.");return}const a=getCosts(),date=$("cDate").value||todayStr();a.push({id:Date.now(),fieldId:f.id,seasonId:selectedSeasonYear(),date,cat:"Gübre",desc:`NPK hesabı (${fmt(c.per)} ₺/da)`,amount:c.per*f.area});if(setCosts(a)){renderSeason();window.ekinvyaRenderFarmCosts?.();toast("NPK gideri seçili sezona eklendi.")}});
  window.ekinvyaRefreshData = function(){renderSaves();renderFields();renderCost();renderSeason();window.dispatchEvent(new CustomEvent("ekinvya:fields-updated"));window.dispatchEvent(new CustomEvent("ekinvya:costs-updated"))};
 addFert(5,100);window.ekinvyaRefreshData();
 

@@ -2,226 +2,327 @@
   const categories = ["Taban gübresi", "Üst gübre", "Yaprak gübresi", "İlaç (genel)", "Herbisit", "Fungisit", "İnsektisit", "Tohum", "Mazot / Yakıt", "İşçilik", "Sulama", "Kira", "Makine / Hizmet", "Nakliye", "Diğer"];
   const $ = id => document.getElementById(id);
   const safe = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
-  const fieldTitle = field => `${field.name || "Parsel"}${field.crop ? ` · ${field.crop}` : ""}`;
+  const amount = value => Number(String(value ?? "").trim().replace(",", ".")) || 0;
+  const allSeason = "ALL";
   let pendingDelete = null;
+  let editingCostId = null;
   let opener = null;
-  const amount = value => Number(value) || 0;
 
-  function refreshSelectors(fields, costs) {
-    const select = $("farmCostFieldFilter"), prior = select.value;
-    select.innerHTML = '<option value="ALL">Tüm parseller</option>' + fields.map(field => `<option value="${safe(field.id)}">${safe(fieldTitle(field))}</option>`).join("");
-    select.value = fields.some(field => String(field.id) === prior) ? prior : "ALL";
-    const formField = $("farmCostFormField"), formPrior = formField.value;
-    formField.innerHTML = '<option value="ALL">Tüm parsellere alanına göre dağıt</option>' + fields.map(field => `<option value="${safe(field.id)}">${safe(fieldTitle(field))} · ${safe(field.area)} da</option>`).join("");
-    if (fields.some(field => String(field.id) === formPrior)) formField.value = formPrior;
-    const years = [...new Set(costs.map(cost => String(cost.date || "").slice(0, 4)).filter(year => /^\d{4}$/.test(year)))].sort().reverse();
-    const yearSelect = $("farmCostYear"), prevYear = yearSelect.value;
-    yearSelect.innerHTML = '<option value="ALL">Tüm yıllar</option>' + years.map(year => `<option value="${year}">${year}</option>`).join("");
-    yearSelect.value = years.includes(prevYear) ? prevYear : "ALL";
+  const fieldsNow = () => getFields();
+  const costsNow = () => getCosts();
+  const recordSeasonId = row => window.ekinvyaRecordSeasonId?.(row) || String(row.seasonId || String(row.date || "").slice(0, 4));
+  const seasonLabel = id => window.ekinvyaSeasonLabel?.(id) || (String(id).includes("/") ? String(id) : String(id) + " sezonu");
+  const seasonOptionsFor = fieldId => window.ekinvyaGetSeasonOptions?.(fieldId) || [];
+
+  function uniqueSeasons(fields, costs) {
+    const ids = new Set();
+    fields.forEach(field => seasonOptionsFor(field.id).forEach(id => ids.add(String(id))));
+    costs.forEach(row => {
+      if (row.seasonId) ids.add(recordSeasonId(row));
+    });
+    return [...ids].sort((a, b) => {
+      const startA = Number(String(a).match(/^\d{4}/)?.[0] || 0);
+      const startB = Number(String(b).match(/^\d{4}/)?.[0] || 0);
+      const endA = Number(String(a).match(/\/(\d{4})$/)?.[1] || startA);
+      const endB = Number(String(b).match(/\/(\d{4})$/)?.[1] || startB);
+      return endB - endA || startB - startA || b.localeCompare(a);
+    });
   }
 
-  function render() {
-    const fields = getFields(), costs = getCosts();
-    refreshSelectors(fields, costs);
-    const fieldFilter = $("farmCostFieldFilter").value, yearFilter = $("farmCostYear").value, catFilter = $("farmCostCategoryFilter").value;
-    const scopedFields = fields.filter(field => fieldFilter === "ALL" || String(field.id) === fieldFilter);
-    const scopedIds = new Set(scopedFields.map(field => String(field.id)));
-    const scopedCosts = costs.filter(cost => scopedIds.has(String(cost.fieldId)) && (yearFilter === "ALL" || String(cost.date || "").startsWith(yearFilter)));
-    const displayed = scopedCosts.filter(cost => catFilter === "ALL" || cost.cat === catFilter);
-    const total = scopedCosts.reduce((sum, cost) => sum + amount(cost.amount), 0);
-    const area = scopedFields.reduce((sum, field) => sum + amount(field.area), 0);
-    const perDa = area ? total / area : 0;
+  function refreshSeasonFilter(fields, costs) {
+    const select = $("farmCostYear"), previous = select.value;
+    const seasons = uniqueSeasons(fields, costs);
+    select.innerHTML = '<option value="ALL">Tüm sezonlar</option>' + seasons.map(id => '<option value="' + safe(id) + '">' + safe(seasonLabel(id)) + '</option>').join("");
+    select.value = seasons.includes(previous) ? previous : (seasons[0] || allSeason);
+  }
+
+  function refreshFormSeasons(preferred) {
+    const scope = $("farmCostFormField").value;
+    const fields = fieldsNow().filter(field => scope === allSeason || String(field.id) === scope);
+    const choices = uniqueSeasons(fields, costsNow());
+    const select = $("farmCostFormSeason"), previous = preferred || select.value;
+    select.innerHTML = choices.map(id => '<option value="' + safe(id) + '">' + safe(seasonLabel(id)) + '</option>').join("");
+    select.value = choices.includes(previous) ? previous : (choices[0] || "");
+    select.disabled = choices.length === 0;
+  }
+
+  function refreshSelectors(fields, costs) {
+    const fieldFilter = $("farmCostFieldFilter"), previousFilter = fieldFilter.value;
+    fieldFilter.innerHTML = '<option value="ALL">Tüm parseller</option>' + fields.map(field => {
+      const title = (field.name || "Parsel") + (field.crop ? " · " + field.crop : "");
+      return '<option value="' + safe(field.id) + '">' + safe(title) + '</option>';
+    }).join("");
+    fieldFilter.value = fields.some(field => String(field.id) === previousFilter) ? previousFilter : allSeason;
+
+    const formField = $("farmCostFormField"), previousFormField = formField.value;
+    formField.innerHTML = '<option value="ALL">Tüm parsellere alanına göre dağıt</option>' + fields.map(field => {
+      return '<option value="' + safe(field.id) + '">' + safe(field.name || "Parsel") + ' · ' + safe(field.area) + ' da</option>';
+    }).join("");
+    formField.value = fields.some(field => String(field.id) === previousFormField) || previousFormField === allSeason
+      ? previousFormField
+      : (fields.length === 1 ? String(fields[0].id) : allSeason);
+    refreshSeasonFilter(fields, costs);
 
     const categorySelect = $("farmCostCategoryFilter"), categoryPrior = categorySelect.value;
     const usedCategories = [...new Set(costs.map(cost => cost.cat).filter(Boolean))];
     const allCategories = [...new Set([...categories, ...usedCategories])];
-    categorySelect.innerHTML = '<option value="ALL">Tüm kategoriler</option>' + allCategories.map(category => `<option value="${safe(category)}">${safe(category)}</option>`).join("");
-    categorySelect.value = allCategories.includes(categoryPrior) ? categoryPrior : "ALL";
-    $("farmCostFormCategory").innerHTML = categories.map(category => `<option>${safe(category)}</option>`).join("");
+    categorySelect.innerHTML = '<option value="ALL">Tüm kategoriler</option>' + allCategories.map(category => '<option value="' + safe(category) + '">' + safe(category) + '</option>').join("");
+    categorySelect.value = allCategories.includes(categoryPrior) ? categoryPrior : allSeason;
+    $("farmCostFormCategory").innerHTML = categories.map(category => '<option>' + safe(category) + '</option>').join("");
+  }
 
-    $("farmCostTotal").textContent = `${fmt(total)} ₺`;
-    $("farmCostPeriod").textContent = `${yearFilter === "ALL" ? "Tüm yıllar" : yearFilter} · ${scopedFields.length} parsel`;
-    $("farmCostPerDa").textContent = area ? `${fmt(perDa)} ₺/da` : "—";
+  function totalForSeason(fields, seasonId) {
+    if (!window.ekinvyaGetSeasonSummary) return { cost: 0, income: 0, harvestKg: 0, straw: 0, support: 0, other: 0 };
+    const summaries = fields.flatMap(field => {
+      const seasons = seasonId === allSeason ? seasonOptionsFor(field.id) : [seasonId];
+      return [...new Set(seasons)].map(id => window.ekinvyaGetSeasonSummary(field.id, id));
+    });
+    return summaries.reduce((result, row) => ({
+      cost: result.cost + amount(row.totalCost),
+      income: result.income + amount(row.income),
+      harvestKg: result.harvestKg + amount(row.harvestKg),
+      straw: result.straw + amount(row.strawIncome),
+      support: result.support + amount(row.supportIncome),
+      other: result.other + amount(row.otherIncome)
+    }), { cost: 0, income: 0, harvestKg: 0, straw: 0, support: 0, other: 0 });
+  }
 
-    const yieldKgDa = amount($("farmCostYield").value), pricePerKg = amount($("farmCostPrice").value);
-    const hasRevenueInputs = yieldKgDa > 0 && pricePerKg > 0 && area > 0;
-    const gross = hasRevenueInputs ? yieldKgDa * pricePerKg * area : 0;
-    const net = gross - total;
-    $("farmGrossRevenue").textContent = hasRevenueInputs ? `${fmt(gross)} ₺` : "—";
-    $("farmGrossNote").textContent = hasRevenueInputs ? `${fmt(yieldKgDa)} kg/da × ${fmt(pricePerKg)} ₺/kg · ${fmt(area)} da` : "Verim ve fiyat varsayımı gir";
-    $("farmNetLabel").textContent = hasRevenueInputs ? (net < 0 ? "TAHMİNİ NET ZARAR" : "TAHMİNİ NET KÂR") : "TAHMİNİ NET SONUÇ";
-    $("farmNetResult").textContent = hasRevenueInputs ? `${fmt(net)} ₺` : "—";
-    const breakEvenYield = area && pricePerKg ? (total / area) / pricePerKg : 0;
-    $("farmBreakEven").textContent = area && pricePerKg ? `Başabaş verimi yaklaşık ${fmt(breakEvenYield)} kg/da` : "Başabaş verimi için satış fiyatı gir";
+  function render() {
+    const fields = fieldsNow(), costs = costsNow();
+    refreshSelectors(fields, costs);
+    const fieldFilter = $("farmCostFieldFilter").value;
+    const seasonFilter = $("farmCostYear").value;
+    const categoryFilter = $("farmCostCategoryFilter").value;
+    const scopedFields = fields.filter(field => fieldFilter === allSeason || String(field.id) === fieldFilter);
+    const scopedIds = new Set(scopedFields.map(field => String(field.id)));
+    const scopedCosts = costs.filter(cost => scopedIds.has(String(cost.fieldId ?? cost.parcelId ?? cost.parcel_id))
+      && (seasonFilter === allSeason || recordSeasonId(cost) === seasonFilter));
+    const displayed = scopedCosts.filter(cost => categoryFilter === allSeason || cost.cat === categoryFilter);
+    const total = scopedCosts.reduce((sum, row) => sum + amount(row.amount), 0);
+    const area = scopedFields.reduce((sum, field) => sum + amount(field.area), 0);
+    const areaReady = scopedFields.length > 0 && scopedFields.every(field => amount(field.area) > 0);
+    const overview = totalForSeason(scopedFields, seasonFilter);
+    const net = overview.income - total;
+
+    $("farmCostTotal").textContent = fmt(total) + " ₺";
+    $("farmCostPeriod").textContent = (seasonFilter === allSeason ? "Tüm sezonlar" : seasonLabel(seasonFilter)) + " · " + scopedFields.length + " parsel";
+    $("farmCostPerDa").textContent = areaReady ? fmt(total / area) + " ₺/da" : "Alan eksik; dekara hesap yapılamıyor";
+    $("farmGrossRevenue").textContent = fmt(overview.income) + " ₺";
+    $("farmGrossNote").textContent = "Ürün " + fmt(Math.max(0, overview.income - overview.straw - overview.support - overview.other)) + " ₺ · saman " + fmt(overview.straw) + " ₺ · destek " + fmt(overview.support) + " ₺ · diğer " + fmt(overview.other) + " ₺";
+    $("farmNetLabel").textContent = "GELİR − GİDER";
+    $("farmNetResult").textContent = fmt(net) + " ₺";
+    $("farmBreakEven").textContent = overview.harvestKg > 0
+      ? "Kaydedilen gelir ve gider farkı · başabaş " + fmt(Math.max(0, (total - overview.straw - overview.support - overview.other) / overview.harvestKg)) + " ₺/kg"
+      : "Kaydedilen gelir ve gider farkı · satış kaydı eksik olabilir";
+    $("farmCostCalculationNote").textContent = areaReady
+      ? "Sonuç = kaydedilen gelir − gider. Dekara maliyet toplam gider / " + fmt(area) + " da alan üzerinden hesaplanır. Gelir eksik olabilir."
+      : "Tarla alanı eksik veya sıfır. Toplam tutar saklanır; dekara hesap için geçerli alan gerekir.";
 
     const byCategory = new Map();
-    scopedCosts.forEach(cost => byCategory.set(cost.cat || "Diğer", (byCategory.get(cost.cat || "Diğer") || 0) + amount(cost.amount)));
+    scopedCosts.forEach(row => byCategory.set(row.cat || "Diğer", (byCategory.get(row.cat || "Diğer") || 0) + amount(row.amount)));
     const categoryRows = [...byCategory].sort((a, b) => b[1] - a[1]);
-    $("farmCostCategoryCount").textContent = `${categoryRows.length} kategori`;
+    $("farmCostCategoryCount").textContent = categoryRows.length + " kategori";
     $("farmCostCategoryBars").innerHTML = categoryRows.length ? categoryRows.map(([category, sum]) => {
       const percent = total ? sum / total * 100 : 0;
-      return `<div class="farm-cost-category-row"><div><strong>${safe(category)}</strong><span>${fmt(sum)} ₺ · %${fmt(percent)}</span></div><div class="farm-cost-track" role="img" aria-label="${safe(category)} gider payı yüzde ${fmt(percent)}"><i style="width:${Math.max(0, Math.min(100, percent))}%"></i></div></div>`;
+      return '<div class="farm-cost-category-row"><div><strong>' + safe(category) + '</strong><span>' + fmt(sum) + ' ₺ · %' + fmt(percent) + '</span></div><div class="farm-cost-track" role="img" aria-label="' + safe(category) + ' gider payı yüzde ' + fmt(percent) + '"><i style="width:' + Math.max(0, Math.min(100, percent)) + '%"></i></div></div>';
     }).join("") : '<p class="emptyhint">Bu filtrelerde gider kaydı bulunmuyor.</p>';
 
-    $("farmCostRowsSummary").textContent = `${displayed.length} gider kaydı · ${fmt(area)} da kapsam alanı · toplam ${fmt(total)} ₺`;
+    $("farmCostRowsSummary").textContent = displayed.length + " gider kaydı · " + (areaReady ? fmt(area) + " da kapsam alanı" : "alan bilgisi eksik") + " · toplam " + fmt(total) + " ₺";
     $("farmCostRows").innerHTML = displayed.length ? displayed.slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).map(cost => {
-      const field = fields.find(row => String(row.id) === String(cost.fieldId));
-      const confirmed = pendingDelete === cost.id;
-      const perDaCost = field?.area ? amount(cost.amount) / amount(field.area) : 0;
-      return `<tr><td>${safe(cost.date ? new Date(`${cost.date}T12:00:00`).toLocaleDateString("tr-TR") : "—")}</td><td>${safe(field?.name || "Parsel silinmiş")}</td><td><span class="pill">${safe(cost.cat || "Diğer")}</span></td><td class="farm-cost-description-cell">${safe(cost.desc || "—")}</td><td>${field?.area ? `${fmt(perDaCost)} ₺` : "—"}</td><td><strong>${fmt(amount(cost.amount))} ₺</strong></td><td><button class="farm-cost-delete" type="button" data-cost-delete="${safe(cost.id)}" aria-label="${safe(field?.name || "Parsel")} gider kaydını sil">${confirmed ? "Tekrar bas: sil" : "Sil"}</button></td></tr>`;
-    }).join("") : '<tr><td colspan="7" class="emptyhint">Henüz gider kaydı yok. “Yeni gider ekle” düğmesiyle başlayabilirsin.</td></tr>';
-  }
-
-  function setRevenueDefaults() {
-    const selected = $("farmCostFieldFilter").value, fields = getFields().filter(field => selected === "ALL" || String(field.id) === selected);
-    const year = $("farmCostYear").value === "ALL" ? new Date().getFullYear() : Number($("farmCostYear").value);
-    const seasonal = fields.map(field => getSeasonData()[`${field.id}_${year}`] || {}).filter(data => amount(data.yieldKgDa) > 0 && amount(data.pricePerKg) > 0);
-    if (seasonal.length) {
-      $("farmCostYield").value = Math.round(seasonal.reduce((sum, data) => sum + amount(data.yieldKgDa), 0) / seasonal.length);
-      $("farmCostPrice").value = (seasonal.reduce((sum, data) => sum + amount(data.pricePerKg), 0) / seasonal.length).toFixed(2);
-    } else {
-      $("farmCostYield").value = "";
-      $("farmCostPrice").value = "";
-    }
-    render();
-  }
-
-  function openDialog(fieldId) {
-    const fields = getFields();
-    if (!fields.length) { toast("Önce Parsellerim bölümünden bir parsel ekle."); return; }
-    refreshSelectors(fields, getCosts());
-    opener = document.activeElement;
-    const dialog = $("farmCostDialog");
-    dialog.hidden = false;
-    document.body.classList.add("field-dialog-open");
-    $("farmCostForm").reset();
-    $("farmCostFormDate").value = todayStr();
-    $("farmCostFormField").value = "ALL";
-    if (fieldId && fields.some(field => String(field.id) === String(fieldId))) $("farmCostFormField").value = String(fieldId);
-    else if ($("farmCostFieldFilter").value !== "ALL") $("farmCostFormField").value = $("farmCostFieldFilter").value;
-    $("farmCostFormField").focus();
-    updateAmountPreview();
+      const field = fields.find(row => String(row.id) === String(cost.fieldId ?? cost.parcelId ?? cost.parcel_id));
+      const confirmed = String(pendingDelete) === String(cost.id);
+      const fieldArea = amount(field?.area);
+      return '<tr><td>' + safe(cost.date ? new Date(cost.date + 'T12:00:00').toLocaleDateString("tr-TR") : "—") + '</td><td>' + safe(field?.name || "Parsel silinmiş") + '</td><td>' + safe(seasonLabel(recordSeasonId(cost))) + '</td><td><span class="pill">' + safe(cost.cat || "Diğer") + '</span></td><td class="farm-cost-description-cell">' + safe(cost.desc || "—") + '</td><td>' + (fieldArea > 0 ? fmt(amount(cost.amount) / fieldArea) + " ₺" : "Alan eksik") + '</td><td><strong>' + fmt(amount(cost.amount)) + ' ₺</strong></td><td><div class="farm-cost-row-actions"><button class="secondary" type="button" data-cost-edit="' + safe(cost.id) + '" aria-label="' + safe(field?.name || "Parsel") + ' ' + safe(cost.cat || "Diğer") + ' giderini düzenle">Düzenle</button><button class="farm-cost-delete" type="button" data-cost-delete="' + safe(cost.id) + '" aria-label="' + safe(field?.name || "Parsel") + ' ' + safe(cost.cat || "Diğer") + ' gider kaydını sil">' + (confirmed ? "Tekrar bas: sil" : "Sil") + '</button></div></td></tr>';
+    }).join("") : '<tr><td colspan="8" class="emptyhint">Henüz gider kaydı yok. “Yeni gider ekle” düğmesiyle başlayabilirsin.</td></tr>';
   }
 
   function updateAmountPreview() {
-    const scope = $("farmCostFormField").value, fields = getFields().filter(field => scope === "ALL" || String(field.id) === scope);
-    const raw = amount($("farmCostFormAmount").value), unitMode = $("farmCostEntryMode").value === "unit";
+    refreshFormSeasons();
+    const scope = $("farmCostFormField").value;
+    const fields = fieldsNow().filter(field => scope === allSeason || String(field.id) === scope);
+    const raw = amount($("farmCostFormAmount").value);
+    const unitMode = $("farmCostEntryMode").value === "unit";
     const area = fields.reduce((sum, field) => sum + amount(field.area), 0);
     const total = unitMode ? raw * area : raw;
-    $("farmCostTotalInput").value = raw > 0 && unitMode ? total.toFixed(2) : raw > 0 ? raw.toFixed(2) : "";
-    $("farmCostUnitInput").value = raw > 0 && area ? (unitMode ? raw : total / area).toFixed(2) : "";
+    $("farmCostTotalInput").value = raw > 0 && unitMode ? total.toFixed(2) : (raw > 0 && !unitMode ? raw.toFixed(2) : "");
+    $("farmCostUnitInput").value = raw > 0 && area > 0 ? (unitMode ? raw : total / area).toFixed(2) : "";
     const preview = $("farmCostAmountPreview");
-    if (!raw || !area) preview.textContent = scope === "ALL" ? "Parsellerin kayıtlı alanına göre paylaştırılır; kayıtlar her parsele ayrı gider olarak eklenir." : "Tutar girdiğinde parsel alanına göre toplam hesaplanır.";
+    if (unitMode && area <= 0) preview.textContent = "₺/da girişi için geçerli parsel alanı gerekli.";
+    else if (!raw && fields.some(field => amount(field.area) <= 0)) preview.textContent = "Alanı olmayan parselde toplam tutar kaydedilir; dekara maliyet alan girilince gösterilir.";
+    else if (!raw) preview.textContent = scope === allSeason ? "Tutar, seçili sezonla birlikte kayıtlı parsellere alan payına göre dağıtılır." : "Toplam tutarı veya dekar başına değeri gir.";
     else preview.textContent = unitMode
-      ? `${fmt(raw)} ₺/da × ${fmt(area)} da = ${fmt(total)} ₺ toplam${fields.length > 1 ? ` · ${fields.length} parsele alan payına göre dağıtılır` : ""}.`
-      : `${fmt(total)} ₺ toplam${fields.length > 1 ? ` · ${fields.length} parsele alan payına göre dağıtılır` : ""}${area ? ` · ortalama ${fmt(total / area)} ₺/da` : ""}.`;
+      ? fmt(raw) + " ₺/da × " + fmt(area) + " da = " + fmt(total) + " ₺ toplam" + (fields.length > 1 ? " · " + fields.length + " parsele alan payına göre dağıtılır." : ".")
+      : fmt(total) + " ₺ toplam" + (fields.length > 1 ? " · " + fields.length + " parsele alan payına göre dağıtılır." : (area > 0 ? " · " + fmt(total / area) + " ₺/da." : " · dekara hesap alan bilgisi bekliyor."));
+  }
+
+  function openDialog(fieldId, costId) {
+    const fields = fieldsNow();
+    if (!fields.length) { toast("Önce Parsellerim bölümünden bir parsel ekle."); return; }
+    refreshSelectors(fields, costsNow());
+    opener = document.activeElement;
+    const form = $("farmCostForm");
+    form.reset();
+    editingCostId = costId == null ? null : String(costId);
+    const editCost = editingCostId == null ? null : costsNow().find(row => String(row.id) === editingCostId);
+    $("farmCostDialogTitle").textContent = editCost ? "Gider kaydını düzenle" : "Yeni gider ekle";
+    $("saveFarmCostButton").textContent = editCost ? "Değişikliği kaydet" : "＋ Gideri kaydet";
+    $("farmCostFormField").disabled = Boolean(editCost);
+    $("farmCostFormDate").value = editCost?.date || todayStr();
+    $("farmCostFormCategory").value = editCost?.cat || categories[0];
+    $("farmCostFormDescription").value = editCost?.desc || "";
+    $("farmCostEntryMode").value = "total";
+    $("farmCostFormAmount").value = "";
+    $("farmCostTotalInput").value = editCost ? amount(editCost.amount).toFixed(2) : "";
+    $("farmCostUnitInput").value = editCost?.unitAmount ? amount(editCost.unitAmount).toFixed(2) : "";
+    if (editCost) {
+      $("farmCostFormField").value = String(editCost.fieldId);
+      refreshFormSeasons(recordSeasonId(editCost));
+      $("farmCostFormAmount").value = String(editCost.amount);
+    } else {
+      $("farmCostFormDate").value = todayStr();
+      $("farmCostFormField").value = fieldId && fields.some(field => String(field.id) === String(fieldId))
+        ? String(fieldId)
+        : ($("farmCostFieldFilter").value !== allSeason ? $("farmCostFieldFilter").value : (fields.length === 1 ? String(fields[0].id) : allSeason));
+      refreshFormSeasons($("farmCostYear").value === allSeason ? undefined : $("farmCostYear").value);
+    }
+    $("farmCostDialog").hidden = false;
+    document.body.classList.add("field-dialog-open");
+    updateAmountPreview();
+    $("farmCostFormField").focus();
   }
 
   function closeDialog() {
     $("farmCostDialog").hidden = true;
+    $("farmCostFormField").disabled = false;
     document.body.classList.remove("field-dialog-open");
+    editingCostId = null;
+    $("farmCostDialogTitle").textContent = "Yeni gider ekle";
+    $("saveFarmCostButton").textContent = "＋ Gideri kaydet";
     if (opener?.isConnected) opener.focus();
     opener = null;
   }
 
-  $("farmCostFieldFilter").addEventListener("change", setRevenueDefaults);
-  $("farmCostYear").addEventListener("change", setRevenueDefaults);
-  $("farmCostYield").addEventListener("input", render);
-  $("farmCostPrice").addEventListener("input", render);
+  function syncAndRefresh(previousOps, cost, deleted) {
+    if (!cost?.id || !window.ekinvyaSyncCostLedgerChange) return true;
+    const success = window.ekinvyaSyncCostLedgerChange(cost, deleted);
+    if (!success && previousOps) window.ekinvyaSetOperations?.(previousOps);
+    return success;
+  }
+
+  $("farmCostFieldFilter").addEventListener("change", () => { refreshFormSeasons(); render(); });
+  $("farmCostYear").addEventListener("change", render);
   $("farmCostCategoryFilter").addEventListener("change", render);
+  $("farmCostFormField").addEventListener("change", () => { refreshFormSeasons(); updateAmountPreview(); });
+  $("farmCostFormSeason").addEventListener("change", updateAmountPreview);
   $("openFarmCostForm").addEventListener("click", () => openDialog());
   $("closeFarmCostForm").addEventListener("click", closeDialog);
   $("cancelFarmCostForm").addEventListener("click", closeDialog);
   $("farmCostDialog").addEventListener("click", event => { if (event.target === $("farmCostDialog")) closeDialog(); });
   $("farmCostDialog").querySelector(".field-dialog").addEventListener("keydown", event => {
-    if (event.key === "Escape") { event.preventDefault(); closeDialog(); }
+    if (event.key === "Escape") { event.preventDefault(); closeDialog(); return; }
     if (event.key !== "Tab") return;
     const items = [...$("farmCostDialog").querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled])')].filter(item => !item.closest("[hidden]"));
+    if (!items.length) return;
     if (event.shiftKey && document.activeElement === items[0]) { event.preventDefault(); items.at(-1).focus(); }
     else if (!event.shiftKey && document.activeElement === items.at(-1)) { event.preventDefault(); items[0].focus(); }
   });
+
   $("farmCostForm").addEventListener("submit", async event => {
     event.preventDefault();
-    const scope = $("farmCostFormField").value, date = $("farmCostFormDate").value, entered = amount($("farmCostFormAmount").value);
-    const selectedFields = getFields().filter(field => scope === "ALL" || String(field.id) === scope);
-    const fields = selectedFields.filter(field => Number.isFinite(amount(field.area)) && amount(field.area) > 0), area = fields.reduce((sum, field) => sum + amount(field.area), 0);
-    if (!fields.length || !date || !Number.isFinite(entered) || !(entered > 0) || !Number.isFinite(area) || !(area > 0) || selectedFields.length !== fields.length) { toast("Parsel alanı, tarih ve geçerli tutar gerekli. Alanı sıfır olan parseller toplu dağıtıma katılamaz."); return; }
-    const previous = getCosts(), costs = previous.slice();
+    const scope = $("farmCostFormField").value, seasonId = $("farmCostFormSeason").value;
+    const date = $("farmCostFormDate").value, entered = amount($("farmCostFormAmount").value);
+    const selectedFields = fieldsNow().filter(field => scope === allSeason || String(field.id) === scope);
+    const area = selectedFields.reduce((sum, field) => sum + amount(field.area), 0);
     const unitMode = $("farmCostEntryMode").value === "unit";
+    if (!selectedFields.length || !date || !seasonId || !Number.isFinite(entered) || !(entered > 0)) {
+      toast("Parsel, sezon, tarih ve geçerli bir tutar gerekli."); return;
+    }
+    if (scope === allSeason && selectedFields.some(field => !(amount(field.area) > 0))) {
+      toast("Toplu dağıtım için tüm parsellerin alanı pozitif olmalı."); return;
+    }
+    if (unitMode && !(area > 0)) { toast("₺/da tutarı için geçerli parsel alanı gerekli."); return; }
     const rawTotal = unitMode ? entered * area : entered;
     if (!Number.isFinite(rawTotal) || !Number.isFinite(Math.round(rawTotal * 100))) { toast("Toplam gider tutarı geçerli sayı sınırını aşıyor."); return; }
-    const totalCents = Math.round(rawTotal * 100);
-    const baseId = Date.now(), desc = $("farmCostFormDescription").value.trim(), allocations = fields.map(field => {
-      const exact = totalCents * amount(field.area) / area;
-      return { field, cents:Math.floor(exact), remainder:exact - Math.floor(exact) };
-    });
-    let centsLeft = totalCents - allocations.reduce((sum, row) => sum + row.cents, 0);
-    allocations.slice().sort((a, b) => b.remainder - a.remainder).slice(0, centsLeft).forEach(row => { row.cents += 1; });
-    allocations.forEach(({field, cents}) => {
-      const totalAmount = cents / 100, unitAmount = unitMode ? entered : totalAmount / amount(field.area);
-      costs.push({ id: baseId + costs.length, fieldId: Number(field.id), date, cat:$("farmCostFormCategory").value, desc:fields.length > 1 ? `${desc || "Toplu gider"} · alan payı` : desc, amount:totalAmount, unitAmount:Number(unitAmount.toFixed(6)) });
-    });
-    const saveButton = $("saveFarmCostButton"); saveButton.disabled = true; saveButton.textContent = "Buluta kaydediliyor…";
+
+    const previous = costsNow(),previousOps = window.ekinvyaGetOperations?.() || [],next = previous.slice();
+    if (editingCostId != null) {
+      const index = next.findIndex(row => String(row.id) === editingCostId);
+      if (index < 0) { toast("Düzenlenecek gider bulunamadı. Listeyi yenile."); return; }
+      const old = next[index],field = selectedFields[0];
+      next[index] = {...old,fieldId:field.id,seasonId,date,cat:$("farmCostFormCategory").value,desc:$("farmCostFormDescription").value.trim(),amount:Number(rawTotal.toFixed(2)),unitAmount:field && amount(field.area)>0?Number((rawTotal/amount(field.area)).toFixed(6)):null};
+    } else {
+      const totalCents = Math.round(rawTotal * 100);
+      let allocations;
+      try { allocations = window.EkinvyaSeasonModel.allocateCostCents(totalCents, selectedFields); }
+      catch (error) { toast(error.message || "Gider seçili parsellere dağıtılamadı."); return; }
+      const baseId = Date.now(),description = $("farmCostFormDescription").value.trim();
+      allocations.forEach(({field,cents,unitAmount},index)=>{
+        const totalAmount = cents/100;
+        next.push({id:baseId+index,fieldId:field.id,seasonId,date,cat:$("farmCostFormCategory").value,desc:selectedFields.length>1?(description||"Toplu gider")+" · alan payı":description,amount:totalAmount,unitAmount});
+      });
+    }
+
+    const wasEditing=editingCostId!=null,saveButton = $("saveFarmCostButton");saveButton.disabled=true;saveButton.textContent="Buluta kaydediliyor…";
     try {
-      const cloud = window.ekinvyaCloud, client = window.ekinvyaSupabaseClient;
-      if (!cloud || !client) throw new Error("Bulut bağlantısı bulunamadı. Yeniden giriş yapıp tekrar dene.");
-      const { data: { user }, error } = await client.auth.getUser();
-      if (error || !user || !cloud.isReadyFor(user.id)) throw new Error("Hesap verileri bulutla eşitleniyor. Birkaç saniye sonra tekrar dene.");
-      if (!setCosts(costs)) throw new Error("Gider yerel kayda yazılamadı.");
+      const cloud=window.ekinvyaCloud,client=window.ekinvyaSupabaseClient;
+      if(!cloud||!client)throw new Error("Bulut bağlantısı bulunamadı. Yeniden giriş yapıp tekrar dene.");
+      const {data:{user},error}=await client.auth.getUser();
+      if(error||!user||!cloud.isReadyFor(user.id))throw new Error("Hesap verileri bulutla eşitleniyor. Birkaç saniye sonra tekrar dene.");
+      if(!setCosts(next))throw new Error("Gider yerel kayda yazılamadı.");
+      if(editingCostId!=null){
+        const updated=next.find(row=>String(row.id)===editingCostId);
+        if(!syncAndRefresh(previousOps,updated,false))throw new Error("Bağlı işlem kaydı güncellenemedi.");
+      }
       await cloud.flush();
+      render();closeDialog();
+      if(typeof renderSeason==="function")renderSeason();
+      if(typeof renderFields==="function")renderFields();
+      toast(selectedFields.length>1?"Gider seçili sezonda parsellere alan payına göre dağıtıldı.":(wasEditing?"Gider kaydı ve sezon özeti güncellendi.":"Gider kaydedildi."));
+    } catch(error) {
+      setCosts(previous);
+      if(previousOps.length&&window.ekinvyaSetOperations)window.ekinvyaSetOperations(previousOps);
       render();
-      closeDialog();
-      if (typeof renderSeason === "function") renderSeason();
-      if (typeof renderFields === "function") renderFields();
-      toast(fields.length > 1 ? `Gider ${fields.length} parsele alanına göre paylaştırıldı ve bulut eşitlemesine alındı.` : "Gider kaydedildi ve bulut eşitlemesine alındı.");
-    } catch (error) {
-      setCosts(previous); render();
-      toast(error.message || "Gider buluta kaydedilemedi. Formdaki bilgiler korunuyor.");
-    } finally { saveButton.disabled = false; saveButton.textContent = "＋ Gideri kaydet"; }
+      toast(error.message||"Gider buluta kaydedilemedi. Formdaki bilgiler korunuyor.");
+    } finally {saveButton.disabled=false;saveButton.textContent=wasEditing?"Değişikliği kaydet":"＋ Gideri kaydet";}
   });
-  $("farmCostFormField").addEventListener("change", updateAmountPreview);
-  $("farmCostTotalInput").addEventListener("input", () => {
-    $("farmCostEntryMode").value = "total";
-    $("farmCostFormAmount").value = $("farmCostTotalInput").value;
-    updateAmountPreview();
+
+  $("farmCostTotalInput").addEventListener("input",()=>{
+    $("farmCostEntryMode").value="total";$("farmCostFormAmount").value=$("farmCostTotalInput").value;
+    $("farmCostUnitInput").value="";updateAmountPreview();
   });
-  $("farmCostUnitInput").addEventListener("input", () => {
-    $("farmCostEntryMode").value = "unit";
-    $("farmCostFormAmount").value = $("farmCostUnitInput").value;
-    updateAmountPreview();
+  $("farmCostUnitInput").addEventListener("input",()=>{
+    $("farmCostEntryMode").value="unit";$("farmCostFormAmount").value=$("farmCostUnitInput").value;
+    $("farmCostTotalInput").value="";updateAmountPreview();
   });
-  $("farmCostExport").addEventListener("click", () => {
-    const fields = getFields(), fieldFilter = $("farmCostFieldFilter").value, yearFilter = $("farmCostYear").value, catFilter = $("farmCostCategoryFilter").value;
-    const names = new Map(fields.map(field => [String(field.id), field]));
-    const rows = getCosts().filter(cost => (fieldFilter === "ALL" || String(cost.fieldId) === fieldFilter)
-      && (yearFilter === "ALL" || String(cost.date || "").startsWith(yearFilter)) && (catFilter === "ALL" || cost.cat === catFilter));
-    const cell = value => {
-      let text = String(value ?? "");
-      if (/^[\s]*[=+@-]/.test(text)) text = `'${text}`;
-      return `"${text.replace(/"/g, '""')}"`;
-    };
-    const csv = [["Tarih","Parsel","Alan (da)","Kategori","Açıklama","Maliyet (₺/da)","Toplam (₺)"], ...rows.map(cost => {
-      const field = names.get(String(cost.fieldId)), total = amount(cost.amount), area = amount(field?.area);
-      return [cost.date || "", field?.name || "Parsel silinmiş", area || "", cost.cat || "Diğer", cost.desc || "", area ? total / area : "", total];
-    })].map(row => row.map(cell).join(";")).join("\r\n");
-    const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }), url = URL.createObjectURL(blob), link = document.createElement("a");
-    link.href = url; link.download = `ekinvya-giderler-${yearFilter === "ALL" ? "tum-yillar" : yearFilter}.csv`; link.click(); URL.revokeObjectURL(url);
+  $("farmCostExport").addEventListener("click",()=>{
+    const fields=fieldsNow(),fieldFilter=$("farmCostFieldFilter").value,seasonFilter=$("farmCostYear").value,categoryFilter=$("farmCostCategoryFilter").value;
+    const names=new Map(fields.map(field=>[String(field.id),field]));
+    const rows=costsNow().filter(cost=>(fieldFilter===allSeason||String(cost.fieldId)===fieldFilter)
+      &&(seasonFilter===allSeason||recordSeasonId(cost)===seasonFilter)&&(categoryFilter===allSeason||cost.cat===categoryFilter));
+    const cell=value=>{let text=String(value??"");if(/^[\s]*[=+@-]/.test(text))text="'"+text;return '"'+text.replace(/"/g,'""')+'"';};
+    const csv=[["Tarih","Parsel","Üretim sezonu","Alan (da)","Kategori","Açıklama","Maliyet (₺/da)","Toplam (₺)"],...rows.map(cost=>{
+      const field=names.get(String(cost.fieldId)),total=amount(cost.amount),fieldArea=amount(field?.area);
+      return[cost.date||"",field?.name||"Parsel silinmiş",seasonLabel(recordSeasonId(cost)),fieldArea||"",cost.cat||"Diğer",cost.desc||"",fieldArea>0?total/fieldArea:"Alan eksik",total];
+    })].map(row=>row.map(cell).join(";")).join("\r\n");
+    const blob=new Blob(["\uFEFF",csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),link=document.createElement("a");
+    link.href=url;link.download="ekinvya-giderler-"+(seasonFilter===allSeason?"tum-sezonlar":seasonFilter.replace("/","-"))+".csv";link.click();URL.revokeObjectURL(url);
   });
-  $("farmCostRows").addEventListener("click", event => {
-    const button = event.target.closest("[data-cost-delete]");
-    if (!button) return;
-    const id = Number(button.dataset.costDelete);
-    if (pendingDelete !== id) { pendingDelete = id; render(); toast("Silmek için aynı düğmeye yeniden bas."); return; }
-    pendingDelete = null;
-    if (setCosts(getCosts().filter(cost => Number(cost.id) !== id))) {
-      render();
-      if (typeof renderSeason === "function") renderSeason();
-      if (typeof renderFields === "function") renderFields();
-      toast("Gider kaydı silindi.");
+
+  $("farmCostRows").addEventListener("click",event=>{
+    const edit=event.target.closest("[data-cost-edit]"),button=event.target.closest("[data-cost-delete]");
+    if(edit){openDialog(null,edit.dataset.costEdit);return}
+    if(!button)return;
+    const id=String(button.dataset.costDelete),cost=costsNow().find(row=>String(row.id)===id);
+    if(String(pendingDelete)!==id){pendingDelete=id;render();toast("Silmek için aynı düğmeye yeniden bas.");return}
+    pendingDelete=null;
+    const previous=costsNow(),previousOps=window.ekinvyaGetOperations?.()||[];
+    if(setCosts(previous.filter(row=>String(row.id)!==id))){
+      if(!syncAndRefresh(previousOps,cost,true)){setCosts(previous);render();toast("Bağlı işlem değiştirilemedi; gider korundu.");return}
+      render();if(typeof renderSeason==="function")renderSeason();if(typeof renderFields==="function")renderFields();toast("Gider silindi; sezon özeti güncellendi.");
     }
   });
 
-  window.ekinvyaRenderFarmCosts = render;
-  window.ekinvyaOpenFarmCostDialog = openDialog;
+  window.ekinvyaRenderFarmCosts=render;
+  window.ekinvyaOpenFarmCostDialog=openDialog;
   render();
 })();

@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Ekinvya | Akıllı Tarım Asistanı</title>
-<link rel="stylesheet" href="./styles.css?v=20261215-trakya-rehber-2">
+<link rel="stylesheet" href="./styles.css?v=20261217-season-ledger-1">
 <link rel="stylesheet" href="./assets/tarla-harita-study.css?v=20261215-profile-ndvi-1">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css" crossorigin="">
@@ -229,8 +229,9 @@
       <section class="panel selected-field-overview" id="selectedFieldOverview" aria-label="Seçili parsel özeti"></section>
       <section class="panel">
         <div class="panelhead"><div><h2 id="sdTitle"></h2><p id="sdSub"></p></div><span class="tag">TARLA DETAYI</span></div>
+        <p id="seasonRecordScope" class="season-record-scope" role="status" aria-live="polite"></p>
         <div class="resultband" style="margin-top:0"><div class="nutrients">
-          <div class="nutrient"><div class="nlabel">YILLIK MALİYET</div><strong id="sdTotal">0</strong><small>seçili yıl</small></div>
+          <div class="nutrient"><div class="nlabel">SEZON GİDERİ</div><strong id="sdTotal">0</strong><small>seçili sezon</small></div>
           <div class="nutrient"><div class="nlabel">DEKARA MALİYET</div><strong id="sdPer">0</strong><small>₺ / da</small></div>
           <div class="nutrient"><div class="nlabel">KAYIT</div><strong id="sdCount">0</strong><small>maliyet kalemi</small></div>
         </div></div>
@@ -243,49 +244,47 @@
         <button type="button" onclick="focusProfit()"><span>05</span> Maliyet ve Kârlılık</button>
       </div>
       <section class="panel" id="seasonInfoPanel">
-        <div class="panelhead"><div><h2>Sezon bilgileri</h2><p>Seçili tarla için ürün, sezon ve hasat verilerini kaydet.</p></div><span class="tag">TARLA + SEZON</span></div>
+        <div class="panelhead"><div><h2>Sezon bilgileri</h2><p>Seçili tarlanın ürününü, üretim sezonunu ve toplam hasadı kaydet.</p></div><button type="button" class="secondary" id="createNextSeason">＋ Yeni sezon aç</button></div>
         <form id="seasonInfoForm">
           <div class="formgrid">
             <div class="field"><label for="siCrop">Ürün</label><select id="siCrop"><option>Buğday</option><option>Arpa</option><option>Kanola</option><option>Ayçiçeği</option><option>Mısır</option><option>Diğer</option></select></div>
             <div class="field"><label for="siYear">Üretim sezonu</label><select id="siYear"></select></div>
-            <div class="field"><label for="siYield">Verim (kg/da)</label><input id="siYield" inputmode="decimal" placeholder="Örn. 650"></div>
-            <div class="field"><label for="siPrice">Satış fiyatı (₺/kg)</label><input id="siPrice" inputmode="decimal" placeholder="Örn. 13"></div>
-            <div class="field"><label for="siSupport">Destek / diğer gelir (₺, toplam)</label><input id="siSupport" inputmode="decimal" placeholder="Örn. 15000"></div>
-            <div class="field"><label for="siRevenueOther">Diğer ürün geliri (₺, toplam)</label><input id="siRevenueOther" inputmode="decimal" placeholder="Varsa saman vb."></div>
+            <div class="field"><label for="siHarvest">Toplam hasat miktarı (kg)</label><input id="siHarvest" type="number" min="0" step="0.1" inputmode="decimal" placeholder="Hasat işlemi yoksa toplamı yaz"></div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="primary" type="submit">Sezon bilgilerini kaydet</button><button class="secondary" type="button" onclick="focusProfit()">Kârlılığı hesapla ↓</button></div>
-          <p class="hint" style="font-size:10px;color:var(--muted)">Gelir tahmini = verim × alan × satış fiyatı + destek ve diğer gelir. Gerçekleşen verileri girmen önerilir.</p>
+          <p class="hint" style="font-size:10px;color:var(--muted)">Dekara verim toplam hasadın tarla alanına bölünmesiyle hesaplanır. Ürün ve saman satışını, destek gelirini işlem defterinde ayrı gelir kaydı olarak ekle.</p>
         </form>
       </section>
       <section class="panel" id="operationPanel">
-        <div class="panelhead"><div><h2>İşlem defteri</h2><p>Ekim, gübreleme, ilaçlama, sulama, hasat ve diğer tarla işlerini tarihçeye ekle.</p></div><span class="tag">UYGULAMA KAYDI</span></div>
+        <div class="panelhead"><div><h2>İşlem defteri</h2><p>Gider, hasat ve gelir kayıtlarını seçili tarla ve sezona bağla; kayıtları sonra düzenleyebilir veya silebilirsin.</p></div><span class="tag" id="operationSeasonTag">SEZON KAYDI</span></div>
         <form id="operationForm">
           <div class="formgrid">
             <div class="field"><label for="opDate">İşlem tarihi</label><input id="opDate" type="date" required></div>
-            <div class="field"><label for="opType">İşlem türü</label><select id="opType"><option>Ekim</option><option>Gübreleme</option><option>İlaçlama</option><option>Sulama</option><option>Toprak işleme</option><option>Biçerdöver / Hasat</option><option>Nakliye</option><option>İşçilik</option><option>Gözlem</option><option>Diğer</option></select></div>
+            <div class="field"><label for="opType">İşlem türü</label><select id="opType"><option>Ekim</option><option>Gübreleme</option><option>İlaçlama</option><option>Sulama</option><option>Toprak işleme</option><option>Biçerdöver / Hasat</option><option>Nakliye</option><option>İşçilik</option><option>Ürün satışı</option><option>Saman satışı</option><option>Destek geliri</option><option>Diğer gelir</option><option>Gözlem</option><option>Diğer</option></select></div>
             <div class="field"><label for="opDesc">Ürün / işlem açıklaması *</label><input id="opDesc" maxlength="160" required placeholder="Örn. 10 kg/da DAP uygulandı"></div>
             <div class="field"><label for="opAmount">Miktar (isteğe bağlı)</label><input id="opAmount" inputmode="decimal" placeholder="Örn. 10"></div>
             <div class="field"><label for="opUnit">Miktar birimi</label><select id="opUnit"><option>kg/da</option><option>kg toplam</option><option>L/da</option><option>L toplam</option><option>da</option><option>saat</option><option>adet</option><option>—</option></select></div>
-            <div class="field"><label for="opCost">İşlem maliyeti (₺, toplam)</label><input id="opCost" inputmode="decimal" placeholder="Örn. 12500"></div>
+            <div class="field"><label id="opCostLabel" for="opCost">İşlem gideri (₺, toplam)</label><input id="opCost" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Örn. 12500"></div>
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="primary" type="submit">＋ İşlemi kaydet</button><button class="secondary" type="button" onclick="focusProfit()">Maliyet ve kârlılığa git ↓</button></div>
+          <div class="operation-form-actions" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="primary" id="saveOperationButton" type="submit">＋ İşlemi kaydet</button><button class="secondary" id="cancelOperationEdit" type="button" hidden>Vazgeç</button><button class="secondary" type="button" onclick="focusProfit()">Maliyet ve kârlılığa git ↓</button></div>
         </form>
-        <div class="tablewrap"><table><thead><tr><th>Tarih</th><th>İşlem</th><th style="text-align:left">Açıklama</th><th>Miktar</th><th>Maliyet ₺</th><th></th></tr></thead><tbody id="operationRows"></tbody></table></div>
+        <div class="tablewrap"><table><thead><tr><th>Tarih</th><th>Sezon</th><th>İşlem</th><th style="text-align:left">Açıklama</th><th>Miktar</th><th>Gider / gelir ₺</th><th></th></tr></thead><tbody id="operationRows"></tbody></table></div>
       </section>
       <section class="panel" id="profitPanel">
-        <div class="panelhead"><div><h2>Maliyet ve kârlılık</h2><p>Seçili tarla ve sezon için kayıtlı giderleri, tahmini geliri ve net sonucu bir arada gör.</p></div><span class="tag">SEZON SONUCU</span></div>
+        <div class="panelhead"><div><h2>Maliyet ve kârlılık</h2><p>Seçili tarlanın seçili sezonunda kaydedilen gider ve gelir farkını gör.</p></div><span class="tag">SEZON SONUCU</span></div>
         <div class="stats" style="grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:14px">
           <div class="stat"><div class="stat-top">Toplam maliyet</div><strong id="profitCost">0 ₺</strong><small>Seçili sezon</small></div>
-          <div class="stat"><div class="stat-top">Tahmini gelir</div><strong id="profitRevenue">0 ₺</strong><small>Ürün + diğer gelirler</small></div>
-          <div class="stat"><div class="stat-top">Net kâr / zarar</div><strong id="profitNet">0 ₺</strong><small id="profitNetLabel">Gelir − maliyet</small></div>
-          <div class="stat"><div class="stat-top">Başabaş fiyatı</div><strong id="profitBreakEven">—</strong><small>₺/kg, destekler düşülerek</small></div>
+          <div class="stat"><div class="stat-top">Kaydedilen gelir</div><strong id="profitRevenue">0 ₺</strong><small>Ürün + saman + destek + diğer</small></div>
+          <div class="stat"><div class="stat-top">Gelir − gider</div><strong id="profitNet">0 ₺</strong><small id="profitNetLabel">Kaydedilen gelir ve gider farkı</small></div>
+          <div class="stat"><div class="stat-top">Başabaş fiyatı</div><strong id="profitBreakEven">—</strong><small>₺/kg · hasat miktarına göre</small></div>
         </div>
-        <div class="resultfoot" style="color:var(--muted);border-top:0;padding-top:0"><span id="profitPerDa">Dekara maliyet: —</span><span id="profitYieldNote">Verim ve fiyat girilmediğinde gelir hesaplanmaz.</span></div>
+        <div class="profit-income-breakdown" aria-label="Sezon gelir türleri"><span>Ürün satışı <strong id="profitProductIncome">—</strong></span><span>Saman satışı <strong id="profitStrawIncome">—</strong></span><span>Destek <strong id="profitSupportIncome">—</strong></span><span>Diğer gelir <strong id="profitOtherIncome">—</strong></span></div>
+        <div class="resultfoot" style="color:var(--muted);border-top:0;padding-top:0"><span id="profitPerDa">Dekara maliyet: —</span><span id="profitYieldNote">Dekara verim için hasat miktarı kaydet.</span></div>
         <div class="notice">Bu bölüm girilen verilere göre hesap yapar. Destekler, kira, mazot, hasat, nakliye ve diğer giderleri eksiksiz kaydetmezsen sonuç gerçek kârlılığı yansıtmaz.</div>
       </section>
       <section class="panel" id="seasonHistoryPanel">
-        <div class="panelhead"><div><h2>Sezon geçmişi</h2><p>Seçili tarlanın farklı yıllardaki giderlerini ve dekara maliyetini karşılaştır.</p></div><span class="tag" id="sdYearTag"></span></div>
-        <div class="tablewrap"><table><thead><tr><th>Yıl</th><th>Toplam ₺</th><th>₺/da</th><th></th></tr></thead><tbody id="sdYears"></tbody></table></div>
+        <div class="panelhead"><div><h2>Sezon geçmişi</h2><p>Önceki sezonların gider kayıtları ve dekara maliyetleri burada kalır.</p></div><span class="tag" id="sdYearTag"></span></div>
+        <div class="tablewrap"><table><thead><tr><th>Üretim sezonu</th><th>Toplam ₺</th><th>₺/da</th><th></th></tr></thead><tbody id="sdYears"></tbody></table></div>
       </section>
       <section class="panel">
         <div class="panelhead"><div><h2>Gider ekle</h2><p>Ürün adını ve ödediğin toplam tutarı yaz. Dekar maliyeti kendiliğinden hesaplanır.</p></div><span class="tag">HIZLI KAYIT</span></div>
@@ -296,21 +295,21 @@
           <div class="field"><label for="cAmt">Tutar (₺)</label><input id="cAmt" inputmode="decimal" placeholder="Örn. 12500"></div>
         </div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px"><button class="primary" type="submit">＋ Gideri kaydet</button><button class="secondary" type="button" id="npkCostBtn">Son NPK hesabının gübre maliyetini ekle</button></div></form>
       </section>
-      <section class="panel"><div class="panelhead"><div><h2 id="sdLedgerTitle"></h2></div></div><div class="tablewrap"><table><thead><tr><th>Tarih</th><th>Kategori</th><th style="text-align:left">Açıklama</th><th>₺</th><th></th></tr></thead><tbody id="sdRows"></tbody></table></div><div id="sdCats" style="margin-top:14px"></div></section>
+      <section class="panel"><div class="panelhead"><div><h2 id="sdLedgerTitle"></h2></div></div><div class="tablewrap"><table><thead><tr><th>Tarih</th><th>Üretim sezonu</th><th>Kategori</th><th style="text-align:left">Açıklama</th><th>₺</th><th>İşlem</th></tr></thead><tbody id="sdRows"></tbody></table></div><div id="sdCats" style="margin-top:14px"></div></section>
     </div>
   </section>
   <section class="view" id="view-soil"><div class="pageplaceholder"><div class="eyebrow">TOPRAK VERİLERİ</div><h2>Toprak Analizleri</h2><p>Analiz tarihi, laboratuvar, pH, organik madde, tuzluluk ve ölçülen besin elementleri için kayıt ekranı hazırlanacak. Öneriler, analiz yöntemi ve uygun yerel referanslarla birlikte ele alınacak.</p></div></section>
   <section class="view" id="view-costs">
-    <div class="heading"><div><div class="eyebrow">ÜRETİM EKONOMİSİ</div><h1>Maliyet Tablosu</h1><p>Parsel giderlerini kaydet, sezon maliyetlerini ve tahmini başabaş noktasını takip et.</p></div><button class="primary" type="button" id="openFarmCostForm">＋ Yeni gider ekle</button></div>
+    <div class="heading"><div><div class="eyebrow">ÜRETİM EKONOMİSİ</div><h1>Maliyet Tablosu</h1><p>Parsel ve üretim sezonuna bağlı giderleri, kaydedilen gelirleri ve gelir − gider farkını takip et.</p></div><button class="primary" type="button" id="openFarmCostForm">＋ Yeni gider ekle</button></div>
     <section class="cost-overview-grid" aria-label="Maliyet özeti">
-      <article class="cost-overview-card"><span>TOPLAM GİDER</span><strong id="farmCostTotal">0 ₺</strong><small id="farmCostPeriod">Tüm kayıtlar</small></article>
-      <article class="cost-overview-card"><span>ORTALAMA MALİYET</span><strong id="farmCostPerDa">—</strong><small>₺ / da · seçili parseller</small></article>
-      <article class="cost-overview-card"><span>TAHMİNİ BRÜT GELİR</span><strong id="farmGrossRevenue">—</strong><small id="farmGrossNote">Sezon verimine göre</small></article>
-      <article class="cost-overview-card cost-overview-highlight"><span id="farmNetLabel">TAHMİNİ NET SONUÇ</span><strong id="farmNetResult">—</strong><small id="farmBreakEven">Başabaş verimi için satış fiyatı gir</small></article>
+      <article class="cost-overview-card"><span>SEÇİLİ SEZON GİDERİ</span><strong id="farmCostTotal">0 ₺</strong><small id="farmCostPeriod">Tüm kayıtlar</small></article>
+      <article class="cost-overview-card"><span>DEKARA MALİYET</span><strong id="farmCostPerDa">—</strong><small>₺/da · alan kayıtlıysa</small></article>
+      <article class="cost-overview-card"><span>KAYDEDİLEN GELİR</span><strong id="farmGrossRevenue">—</strong><small id="farmGrossNote">Ürün + saman + destek</small></article>
+      <article class="cost-overview-card cost-overview-highlight"><span id="farmNetLabel">GELİR − GİDER</span><strong id="farmNetResult">—</strong><small id="farmBreakEven">Kaydedilen gelir ve gider farkı</small></article>
     </section>
-    <section class="panel farm-cost-simulator"><div class="panelhead"><div><h2>Verim ve satış fiyatı simülatörü</h2><p>Parsel sezonunda kayıtlı gerçek değerler kullanılır; kayıt yoksa tahmin için iki varsayımı da sen gir.</p></div><span class="tag">TAHMİN</span></div><div class="farm-cost-controls"><label class="field"><span>Parsel kapsamı</span><select id="farmCostFieldFilter"><option value="ALL">Tüm parseller</option></select></label><label class="field"><span>Beklenen verim (kg/da)</span><input id="farmCostYield" type="number" min="0" step="10" inputmode="decimal" placeholder="Örn. 450"></label><label class="field"><span>Satış fiyatı (₺/kg)</span><input id="farmCostPrice" type="number" min="0" step="0.1" inputmode="decimal" placeholder="Örn. 13"></label><label class="field"><span>Kayıt yılı</span><select id="farmCostYear"><option value="ALL">Tüm yıllar</option></select></label></div><p class="cost-estimate-note">Gelir ve net sonuç yalnızca girilmiş verim/fiyat varsayımlarına dayanır; destek ve diğer gelirleri içermez.</p></section>
+    <section class="panel farm-cost-simulator"><div class="panelhead"><div><h2>Parsel ve sezon özeti</h2><p>Gider, gelir ve dekara hesaplar seçtiğin tarla ile üretim sezonundan alınır.</p></div><span class="tag">KAYITLI VERİ</span></div><div class="farm-cost-controls"><label class="field"><span>Parsel</span><select id="farmCostFieldFilter"><option value="ALL">Tüm parseller</option></select></label><label class="field"><span>Üretim sezonu</span><select id="farmCostYear"><option value="ALL">Tüm sezonlar</option></select></label><label class="field farm-cost-summary-note"><span>Hesap notu</span><span class="cost-estimate-note" id="farmCostCalculationNote">Özet, kaydedilen işlemlerden hesaplanır.</span></label></div></section>
     <section class="panel"><div class="panelhead"><div><h2>Gider dağılımı</h2><p>Kayıtlı giderlerin kategori payları.</p></div><span class="tag" id="farmCostCategoryCount">0 kategori</span></div><div id="farmCostCategoryBars" class="farm-cost-category-bars" aria-live="polite"></div></section>
-    <section class="panel"><div class="panelhead"><div><h2>Sezonluk gider kayıtları</h2><p id="farmCostRowsSummary" aria-live="polite">Kayıtlı giderler burada listelenir.</p></div><div class="farm-cost-export-tools"><label class="field farm-cost-category-filter"><span class="sr-only">Gider kategorisini filtrele</span><select id="farmCostCategoryFilter"><option value="ALL">Tüm kategoriler</option></select></label><button class="secondary" id="farmCostExport" type="button">CSV indir</button></div></div><div class="tablewrap"><table class="farm-cost-table"><thead><tr><th>Tarih</th><th>Parsel</th><th>Kategori</th><th style="text-align:left">Açıklama</th><th>₺ / da</th><th>Toplam ₺</th><th>İşlem</th></tr></thead><tbody id="farmCostRows"></tbody></table></div></section>
+    <section class="panel"><div class="panelhead"><div><h2>Sezonluk gider kayıtları</h2><p id="farmCostRowsSummary" aria-live="polite">Kayıtlı giderler burada listelenir.</p></div><div class="farm-cost-export-tools"><label class="field farm-cost-category-filter"><span class="sr-only">Gider kategorisini filtrele</span><select id="farmCostCategoryFilter"><option value="ALL">Tüm kategoriler</option></select></label><button class="secondary" id="farmCostExport" type="button">CSV indir</button></div></div><div class="tablewrap"><table class="farm-cost-table"><thead><tr><th>Tarih</th><th>Parsel</th><th>Üretim sezonu</th><th>Kategori</th><th style="text-align:left">Açıklama</th><th>₺ / da</th><th>Toplam ₺</th><th>İşlem</th></tr></thead><tbody id="farmCostRows"></tbody></table></div></section>
     <details class="panel fertilizer-cost-details"><summary>Gübre fiyatları ve NPK maliyet hesabı</summary><p class="cost-estimate-note">Kayıtlı gübre fiyatlarını güncelle ve NPK hesabındaki tahmini maliyeti karşılaştır.</p>
     <section class="panel">
       <div class="panelhead"><div><h2>Gübre fiyatları</h2><p>Fiyatı ₺/kg, ₺/çuval (50 kg) ya da ₺/ton olarak girebilirsin.</p></div><span class="tag">HESAP KAYDI</span></div>
@@ -335,7 +334,7 @@
     </section>
     </details>
     <div id="farmCostDialog" class="field-dialog-backdrop" hidden>
-      <section class="field-dialog farm-cost-dialog" role="dialog" aria-modal="true" aria-labelledby="farmCostDialogTitle" tabindex="-1"><header class="field-dialog-head"><div><div class="eyebrow">GİDER KAYDI</div><h2 id="farmCostDialogTitle">Yeni gider ekle</h2><p>Parsel seç, toplam tutarı veya ₺/da değerini gir; diğer alan otomatik hesaplansın.</p></div><button class="icon-button" id="closeFarmCostForm" type="button" aria-label="Pencereyi kapat">×</button></header><form id="farmCostForm"><div class="formgrid"><div class="field"><label for="farmCostFormField">Parsel kapsamı *</label><select id="farmCostFormField" required></select></div><div class="field"><label for="farmCostFormDate">Tarih *</label><input id="farmCostFormDate" type="date" required></div><div class="field"><label for="farmCostFormCategory">Gider türü *</label><select id="farmCostFormCategory" required></select></div><div class="farm-cost-paired-inputs"><div class="field"><label for="farmCostTotalInput">Toplam tutar (₺)</label><input id="farmCostTotalInput" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Örn. 12500"></div><div class="field"><label for="farmCostUnitInput">Dekar başına (₺/da)</label><input id="farmCostUnitInput" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Örn. 850"></div></div><div class="field farm-cost-description"><label for="farmCostFormDescription">Açıklama</label><input id="farmCostFormDescription" maxlength="120" placeholder="Örn. taban gübresi, mazot"></div></div><input id="farmCostEntryMode" type="hidden" value="total"><input id="farmCostFormAmount" type="hidden"><p class="cost-estimate-note" id="farmCostAmountPreview" aria-live="polite"></p><div class="field-form-actions"><button class="primary" type="submit" id="saveFarmCostButton">＋ Gideri kaydet</button><button class="secondary" type="button" id="cancelFarmCostForm">Vazgeç</button></div></form></section>
+      <section class="field-dialog farm-cost-dialog" role="dialog" aria-modal="true" aria-labelledby="farmCostDialogTitle" tabindex="-1"><header class="field-dialog-head"><div><div class="eyebrow">GİDER KAYDI</div><h2 id="farmCostDialogTitle">Yeni gider ekle</h2><p>Her gideri bir parsel ve üretim sezonuna bağla. Tutarı veya ₺/da değerini gir.</p></div><button class="icon-button" id="closeFarmCostForm" type="button" aria-label="Pencereyi kapat">×</button></header><form id="farmCostForm"><div class="formgrid"><div class="field"><label for="farmCostFormField">Parsel kapsamı *</label><select id="farmCostFormField" required></select></div><div class="field"><label for="farmCostFormSeason">Üretim sezonu *</label><select id="farmCostFormSeason" required></select></div><div class="field"><label for="farmCostFormDate">Tarih *</label><input id="farmCostFormDate" type="date" required></div><div class="field"><label for="farmCostFormCategory">Gider türü *</label><select id="farmCostFormCategory" required></select></div><div class="farm-cost-paired-inputs"><div class="field"><label for="farmCostTotalInput">Toplam tutar (₺)</label><input id="farmCostTotalInput" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Örn. 12500"></div><div class="field"><label for="farmCostUnitInput">Dekar başına (₺/da)</label><input id="farmCostUnitInput" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Örn. 850"></div></div><div class="field farm-cost-description"><label for="farmCostFormDescription">Açıklama</label><input id="farmCostFormDescription" maxlength="120" placeholder="Örn. taban gübresi, mazot"></div></div><input id="farmCostEntryMode" type="hidden" value="total"><input id="farmCostFormAmount" type="hidden"><p class="cost-estimate-note" id="farmCostAmountPreview" aria-live="polite"></p><div class="field-form-actions"><button class="primary" type="submit" id="saveFarmCostButton">＋ Gideri kaydet</button><button class="secondary" type="button" id="cancelFarmCostForm">Vazgeç</button></div></form></section>
     </div>
   </section>
   <section class="view" id="view-weather">
@@ -417,8 +416,9 @@
 <script src="./vendor/supabase.min.js" defer crossorigin="anonymous"></script>
 <script src="./supabase-config.js" defer></script>
 <script src="./cloud-storage.js" defer></script>
-<script src="./app.js?v=20261215-trakya-rehber-2" defer></script>
-<script src="./farm-costs.js" defer></script>
+<script src="./season-ledger.js?v=20261217-season-ledger-1" defer></script>
+<script src="./app.js?v=20261217-season-ledger-1" defer></script>
+<script src="./farm-costs.js?v=20261217-season-ledger-1" defer></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer crossorigin=""></script>
 <script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js" defer crossorigin=""></script>
 <script src="./field-map.js" defer></script>
