@@ -181,7 +181,7 @@
           options: {
             data: {
               full_name: $("authName").value.trim(),
-              privacy_notice_version: "2026-11-20",
+              privacy_notice_version: "2026-12-20",
               privacy_notice_acknowledged_at: new Date().toISOString()
             },
             emailRedirectTo: `${location.origin}${location.pathname}`

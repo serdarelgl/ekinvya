@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  MapPin, Search, Layers, Navigation, Undo2, Trash2,
+  Search, Layers, Navigation, Undo2, Trash2,
   Check, X, Crosshair, Pentagon, HelpCircle
 } from 'lucide-react';
 
@@ -286,9 +286,13 @@ export default function TarlaHaritaStudyosu({
     );
   };
 
-  const metrics = calculatePolygonMetrics(points);
-  const isReadyToConfirm =
-    (drawMode === 'polygon' && points.length >= 3) || (drawMode === 'point' && !!singlePoint);
+  const isPointMode = drawMode === 'point';
+  const metrics = calculatePolygonMetrics(isPointMode ? [] : points);
+  const center = isPointMode ? singlePoint : metrics.center;
+  const isReadyToConfirm = isPointMode ? !!singlePoint : points.length >= 3;
+  const selectionHint = isPointMode
+    ? 'Parselin merkezini seçmek için haritaya bir kez dokunun.'
+    : 'Parsel sınırını çizmek için haritada en az 3 köşe seçin.';
 
   const handleConfirmSelection = () => {
     if (!isReadyToConfirm) return;
@@ -332,7 +336,9 @@ export default function TarlaHaritaStudyosu({
             </div>
             <h2 id="tarlaStudioTitle" className="text-lg font-bold text-slate-900 mt-1">Parsel konumu ve sınırı</h2>
             <p className="text-xs text-slate-500">
-              İlçe arayın, uydu üzerinden sınır çizin veya merkez nokta seçin
+              {allowPointSelection
+                ? 'İlçe arayın, sınır çizin veya bir merkez noktası seçin.'
+                : 'İlçe arayın ve parsel sınırını çizin.'}
             </p>
           </div>
           <button
@@ -347,14 +353,14 @@ export default function TarlaHaritaStudyosu({
         </div>
 
         {/* Ana İçerik: Sol Harita + Sağ Hesaplama Paneli */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 flex-1 overflow-hidden">
+        <div className="studio-layout grid grid-cols-1 lg:grid-cols-12 flex-1 overflow-y-auto">
           {/* Sol Uydu Haritası Alanı */}
-          <div className="lg:col-span-8 relative min-h-[420px] lg:min-h-[540px] bg-slate-900">
-            <div ref={mapContainerRef} role="application" aria-label="Uydu haritası; parsel köşelerini eklemek için haritaya dokunun" className="absolute inset-0 z-0" />
+          <div className="lg:col-span-8 relative bg-slate-900">
+            <div ref={mapContainerRef} role="application" aria-label="Uydu haritası" aria-describedby="mapSelectionHint" className="absolute inset-0 z-0" />
 
             {/* Üst Arama Çubuğu ve Hibrit Butonu */}
             <div className="absolute top-3 left-3 right-3 z-20 flex items-center gap-2">
-              <form onSubmit={handleSearch} className="flex-1 flex items-center bg-white rounded-xl shadow-lg border border-slate-200 px-3 py-2">
+              <form onSubmit={handleSearch} className="min-w-0 flex-1 flex items-center bg-white rounded-xl shadow-lg border border-slate-200 px-3 py-2">
                 <Search className="w-4 h-4 text-slate-400 mr-2 shrink-0" />
                 <input
                   type="text"
@@ -362,7 +368,7 @@ export default function TarlaHaritaStudyosu({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="İl, ilçe, mahalle veya koordinat ara (ör. Karaevli, Tekirdağ)..."
-                  className="w-full text-xs text-slate-800 focus:outline-none"
+                  className="min-w-0 w-full text-xs text-slate-800"
                 />
                 {isSearching && <span className="text-[11px] text-emerald-700 font-medium">Aranıyor...</span>}
               </form>
@@ -382,14 +388,18 @@ export default function TarlaHaritaStudyosu({
             </div>
 
             {/* Üst Bilgi Bandı */}
-            <div className="absolute top-16 left-3 z-20 bg-slate-900/80 backdrop-blur text-white px-3 py-1.5 rounded-lg text-[11px] font-medium">
-              • Yukarıdan ilçe arayın, Sınır Çiz seçin veya haritada nokta belirleyin
+            <div id="mapSelectionHint" role="status" className="absolute top-16 left-3 right-3 w-fit max-w-[calc(100%-1.5rem)] z-20 bg-slate-900/80 backdrop-blur text-white px-3 py-1.5 rounded-lg text-xs font-medium">
+              {isReadyToConfirm
+                ? isPointMode ? 'Merkez seçildi. Konumu değiştirmek için yeni bir noktaya dokunun.' : 'Sınır çizildi. Yeni köşeler ekleyebilir veya ölçümü onaylayabilirsiniz.'
+                : selectionHint}
             </div>
+          </div>
 
-            {/* Sol Alt Çizim Araçları */}
-            <div className="absolute bottom-4 left-3 z-20 flex flex-wrap items-center gap-2">
+          {/* Araçlar haritanın dışında aynı akışta kalır. */}
+          <div role="group" aria-label="Harita araçları" className="studio-tools lg:col-span-8 grid grid-cols-2 sm:flex sm:flex-wrap items-stretch gap-2 p-2 bg-slate-100">
               <button
                 type="button"
+                aria-pressed={!isPointMode}
                 onClick={() => setDrawMode('polygon')}
                 className={`px-3.5 py-2 rounded-xl text-xs font-semibold shadow-lg inline-flex items-center gap-1.5 transition ${
                   drawMode === 'polygon'
@@ -402,6 +412,7 @@ export default function TarlaHaritaStudyosu({
               </button>
               {allowPointSelection && <button
                 type="button"
+                aria-pressed={isPointMode}
                 onClick={() => setDrawMode('point')}
                 className={`px-3.5 py-2 rounded-xl text-xs font-semibold shadow-lg inline-flex items-center gap-1.5 transition ${
                   drawMode === 'point'
@@ -413,7 +424,7 @@ export default function TarlaHaritaStudyosu({
                 Tek Nokta Seç
               </button>}
 
-              {points.length > 0 && (
+              {!isPointMode && points.length > 0 && (
                 <>
                   <button
                     type="button"
@@ -431,21 +442,18 @@ export default function TarlaHaritaStudyosu({
                   </button>
                 </>
               )}
-            </div>
-
-            {/* Sağ Alt Konumum Butonu */}
-            <button
-              type="button"
-              onClick={handleLocateMe}
-              className="absolute bottom-4 right-14 z-20 px-3.5 py-2 rounded-xl bg-slate-900/90 text-white text-xs font-semibold shadow-lg hover:bg-slate-800 inline-flex items-center gap-1.5"
-            >
-              <Navigation className="w-3.5 h-3.5 text-emerald-400" />
-              Konumum
-            </button>
+              <button
+                type="button"
+                onClick={handleLocateMe}
+                className={`${allowPointSelection ? 'col-span-2' : ''} px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold shadow-lg hover:bg-slate-800 inline-flex items-center gap-1.5`}
+              >
+                <Navigation className="w-3.5 h-3.5 text-emerald-400" />
+                Konumum
+              </button>
           </div>
 
           {/* Sağ Ölçüm ve Rehber Paneli */}
-          <div className="lg:col-span-4 p-5 bg-slate-50/70 border-l border-slate-200 flex flex-col justify-between overflow-y-auto space-y-4">
+          <div className="lg:col-span-4 lg:col-start-9 lg:row-start-1 lg:row-span-2 p-5 bg-slate-50/70 border-l border-slate-200 flex flex-col justify-between lg:overflow-y-auto space-y-4">
             <div className="space-y-4">
               {/* Durum Etiketi */}
               <div className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-600 flex items-center gap-2">
@@ -458,7 +466,7 @@ export default function TarlaHaritaStudyosu({
               </div>
 
               {/* Ölçülen Alan Kartı */}
-              <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+              {!isPointMode && <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
                 <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
                   ÖLÇÜLEN ALAN
                 </div>
@@ -488,7 +496,7 @@ export default function TarlaHaritaStudyosu({
                     </div>
                   </div>
                 </div>
-              </div>
+              </div>}
 
               {/* Merkez Koordinat Kartı */}
               <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
@@ -496,17 +504,11 @@ export default function TarlaHaritaStudyosu({
                   MERKEZ KOORDİNAT
                 </div>
                 <div className="text-xs font-medium text-slate-700 mt-1.5">
-                  {metrics.center ? (
+                  {center ? (
                     <span className="font-mono font-semibold text-emerald-700">
-                      {metrics.center.lat}, {metrics.center.lng}
+                      {center.lat}, {center.lng}
                     </span>
-                  ) : singlePoint ? (
-                    <span className="font-mono font-semibold text-emerald-700">
-                      {singlePoint.lat}, {singlePoint.lng}
-                    </span>
-                  ) : (
-                    'Harita üzerinde parsel çizin veya tek bir merkez nokta belirleyin.'
-                  )}
+                  ) : selectionHint}
                 </div>
               </div>
 
@@ -521,19 +523,21 @@ export default function TarlaHaritaStudyosu({
                     <span className="w-4 h-4 rounded-full bg-emerald-100 text-emerald-800 font-bold flex items-center justify-center shrink-0 text-[10px]">
                       1
                     </span>
-                    <span>Üstten ilçe arayın veya sağ alttan GPS konumunuza gidin.</span>
+                    <span>İlçe arayın veya <strong>Konumum</strong> ile bulunduğunuz yere gidin.</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <span className="w-4 h-4 rounded-full bg-emerald-100 text-emerald-800 font-bold flex items-center justify-center shrink-0 text-[10px]">
                       2
                     </span>
-                    <span>Alttaki <strong>Parsel Sınırı Çiz</strong> ile tarla köşelerine tıklayın.</span>
+                    <span>{selectionHint}</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <span className="w-4 h-4 rounded-full bg-emerald-100 text-emerald-800 font-bold flex items-center justify-center shrink-0 text-[10px]">
                       3
                     </span>
-                    <span>Dekar ve kenar metrajını doğrulayıp kaydedin.</span>
+                    <span>{isPointMode
+                      ? 'Konumu onaylayın ve parsel alanını sonraki formda girin.'
+                      : 'Alanı ve çevreyi kontrol edip konumu onaylayın.'}</span>
                   </li>
                 </ol>
               </div>
@@ -543,8 +547,8 @@ export default function TarlaHaritaStudyosu({
             <div className="pt-2 space-y-1.5">
               <div className="text-[11px] text-center text-slate-400">
                 {isReadyToConfirm
-                  ? 'Ölçüm hazır, parsel formuna aktarabilirsiniz'
-                  : 'Devam etmek için haritadan seçim yapın (en az 3 köşe)'}
+                  ? isPointMode ? 'Merkez noktası parsel formuna aktarılmaya hazır.' : 'Ölçüm parsel formuna aktarılmaya hazır.'
+                  : selectionHint}
               </div>
               <button
                 type="button"

@@ -5,7 +5,7 @@ Ekinvya; parsel kayıtları, Sentinel‑2 tarla analizleri, tarımsal hesaplar v
 ## Proje yapısı
 
 - `index.html` — uygulamanın ana sayfası
-- `aydinlatma.html` — üyelik sırasında bağlantı verilen KVKK aydınlatma metni taslağı
+- `aydinlatma.html` — üyelik sırasında bağlantı verilen KVKK aydınlatma metni
 - `styles.css` — masaüstü ve mobil arayüz stilleri
 - `app.js` — arayüz, bulut kayıtları, GPS, Open-Meteo ve Windy bağlantıları
 - `farm-costs.js` — parsel bazlı gider kayıtları, kategori dağılımı ve kârlılık tahmini
@@ -92,6 +92,6 @@ AI Asistan, oturum açmış kullanıcının mesajını Vercel sunucu işlevinden
 
 ### KVKK metni yayıma hazırlama
 
-`aydinlatma.html` uygulamanın gerçek veri akışlarına göre hazırlanmış bir taslaktır. İçindeki köşeli parantezli işletmeci adı, adres ve KVKK iletişim alanları doldurulmalı; Supabase, Vercel, SMTP, Open-Meteo ve Windy için veri işleme konumu, saklama süresi ve gerekiyorsa yurt dışına aktarım mekanizması doğrulanmalıdır. Metin bu bilgiler tamamlanmadan nihai hukuki metin olarak değerlendirilmemelidir.
+20 Aralık 2026 sürümünde veri sorumlusu adı yer alır. Adres ve başvuru iletişim bilgileri yayımlanmamıştır. İşletmeci, başvuru kanalını, işleme şartlarını, sağlayıcıların veri konumlarını, saklama sürelerini ve gerekiyorsa yurt dışı aktarım mekanizmalarını ayrıca doğrulamalıdır. Metin sürümünü değiştirirken auth.js içindeki privacy_notice_version değerini de güncelleyin.
 
 Bulut saklama tek JSONB satırına dayanır; aynı hesabın iki cihazda aynı anda yaptığı düzenlemelerde ayrıntılı alan bazlı birleştirme sağlamaz. Düzenli veritabanı yedeği Supabase projesinin yedekleme ayarlarından ayrıca yönetilmelidir.

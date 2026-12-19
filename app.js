@@ -21,22 +21,56 @@ function addFert(preset=5,qty=100){
  <div><label>K₂O %</label><input class="k" type="text" inputmode="decimal" min="0" max="100" step="any"></div>
  <div><label>Toplam kg</label><input class="q" type="text" inputmode="decimal" min="0" step="any" value="${qty}"></div>
  <button class="remove" type="button" aria-label="Gübreyi sil">×</button>`;
+ for (const control of el.querySelectorAll("input, select")) {
+  control.id = "fert-" + id + "-" + control.className;
+  control.parentElement.querySelector("label").htmlFor = control.id;
+ }
  $("fertlist").appendChild(el);
  const presetEl=el.querySelector(".preset");
  function setPreset(){const p=PRESETS[+presetEl.value];el.querySelector(".n").value=p.n;el.querySelector(".p").value=p.p;el.querySelector(".k").value=p.k;calc();}
  presetEl.value=preset;presetEl.addEventListener("change",setPreset);
- el.querySelectorAll("input").forEach(i=>i.addEventListener("input",calc));
+ el.querySelectorAll("input").forEach(input => input.addEventListener("input", () => {
+  const preset = PRESETS[+presetEl.value];
+  if (input.className !== "q" && EkinvyaNpk.parseNumber(input.value) !== preset[input.className]) {
+   // Preserve the edited values, but never apply the old preset's name and price.
+   presetEl.value = "0";
+  }
+  calc();
+ }));
  el.querySelector(".remove").addEventListener("click",()=>{el.remove();calc()});
  setPreset();
 }
 function calc(){
- const area=num($("area").value), rows=[];let N=0,P=0,K=0,total=0;
- document.querySelectorAll(".fertrow").forEach(el=>{
-  const q=Math.max(0,num(el.querySelector(".q").value)), per=area>0?q/area:0;
-  const n=per*num(el.querySelector(".n").value)/100,p=per*num(el.querySelector(".p").value)/100,k=per*num(el.querySelector(".k").value)/100;
-  N+=n;P+=p;K+=k;total+=q;
-  rows.push({name:PRESETS[+el.querySelector(".preset").value].name,q,per,n,p,k});
- });
+ const fields = [...document.querySelectorAll(".fertrow")];
+ const inputs = fields.map(el => ({
+  name: PRESETS[+el.querySelector(".preset").value].name,
+  q: el.querySelector(".q").value, n: el.querySelector(".n").value,
+  p: el.querySelector(".p").value, k: el.querySelector(".k").value
+ }));
+ const {data, errors} = EkinvyaNpk.calculate($("area").value, inputs);
+ const invalid = errors.length > 0;
+ for (const control of document.querySelectorAll('#view-npk input[aria-invalid="true"]')) {
+  control.removeAttribute("aria-invalid");
+  control.removeAttribute("aria-describedby");
+ }
+ for (const error of errors) {
+  if (!error.key) continue;
+  const input = error.key === "area" ? $("area") : fields[error.index].querySelector("." + error.key);
+  input.setAttribute("aria-invalid", "true");
+  input.setAttribute("aria-describedby", "npkWarning");
+ }
+ $("npkWarning").hidden = !invalid;
+ $("npkWarning").textContent = errors.map(e => (e.index == null ? "" : (e.index+1) + ". satır • ") + e.message).join(" ");
+ for (const id of ["saveCalc", "exportCsv", "printNpk", "saveScen", "npkCostBtn"]) $(id).disabled = invalid;
+ if (invalid) {
+  for (const id of ["outN","outP","outK","totalFert","cTotal","cPer","cNut"]) $(id).textContent = "—";
+  $("resultArea").textContent = "Girdileri kontrol edin";
+  $("elemental").textContent = "";
+  $("resultRows").replaceChildren();
+  $("cInfo").textContent = "NPK hesabı tamamlanamadı. " + $("npkWarning").textContent;
+  return null;
+ }
+ const {area, rows, N, P, K, total} = data;
  $("outN").textContent=fmt(N);$("outP").textContent=fmt(P);$("outK").textContent=fmt(K);
  $("resultArea").textContent=`${fmt(area)} da için hesaplanıyor`;
  $("totalFert").textContent=`${fmt(total)} kg`;
@@ -47,7 +81,7 @@ function calc(){
 function getSaves(){try{return JSON.parse(localStorage.getItem("tarla360_npk_saves")||"[]")}catch(e){return []}}
 function setSaves(a){try{localStorage.setItem("tarla360_npk_saves",JSON.stringify(a));window.ekinvyaCloud?.queueSave();return true}catch(e){toast("Tarayıcı kaydı başarısız. Depolama alanını kontrol et.");return false}}
 function toast(msg){$("toast").textContent=msg;$("toast").classList.add("show");clearTimeout(toast.timer);toast.timer=setTimeout(()=>$("toast").classList.remove("show"),2800)}
-function saveCalc(){const d=calc();if(!(d.area>0)){toast("Lütfen geçerli bir arazi alanı gir.");return}const saves=getSaves();saves.unshift({...d,id:Date.now()});if(setSaves(saves)){renderSaves();toast("NPK hesabı kaydedildi.");}}
+function saveCalc(){const d=calc();if(!d)return;const saves=getSaves();saves.unshift({...d,id:Date.now()});if(setSaves(saves)){renderSaves();toast("NPK hesabı kaydedildi.");}}
 function renderSaves(){
  const a=getSaves();$("statCalcs").textContent=a.length;
  const recent=a.slice(0,4);
@@ -57,7 +91,7 @@ function renderSaves(){
 function deleteSave(id){setSaves(getSaves().filter(x=>x.id!==id));renderSaves();toast("Kayıt silindi.");}
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function exportCsv(){
- const d=calc();const lines=[["Ekinvya NPK Raporu"],["Bitki",d.plant],["Arazi (da)",d.area],[],["Gübre","Toplam kg","kg/da","N kg/da","P2O5 kg/da","K2O kg/da"],...d.rows.map(r=>[r.name,r.q,r.per,r.n,r.p,r.k]),["TOPLAM",d.total,"",d.N,d.P,d.K]];
+ const d=calc();if(!d)return;const lines=[["Ekinvya NPK Raporu"],["Bitki",d.plant],["Arazi (da)",d.area],[],["Gübre","Toplam kg","kg/da","N kg/da","P2O5 kg/da","K2O kg/da"],...d.rows.map(r=>[r.name,r.q,r.per,r.n,r.p,r.k]),["TOPLAM",d.total,"",d.N,d.P,d.K]];
  const csv="\uFEFF"+lines.map(row=>row.map(x=>`"${String(x??"").replace(/"/g,'""')}"`).join(";")).join("\r\n");
  const blob=new Blob([csv],{type:"text/csv;charset=utf-8;"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="ekinvya-npk-raporu.csv";a.click();URL.revokeObjectURL(url);toast("CSV raporu indirildi.");
 }
@@ -121,6 +155,7 @@ document.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",(
  document.querySelectorAll(".weather-locate").forEach(button=>button.addEventListener("click",requestWeatherLocation));
 $("addFert").addEventListener("click",()=>addFert(0,0));
 $("area").addEventListener("input",calc);$("plant").addEventListener("input",calc);
+$("printNpk").addEventListener("click",()=>{if(calc())window.print()});
 $("saveCalc").addEventListener("click",saveCalc);$("exportCsv").addEventListener("click",exportCsv);
 
 const FIELD_KEY="tarla360_fields_v1";
@@ -266,7 +301,7 @@ window.ekinvyaSetFieldPoint=setFieldPoint;
 function showNdvi(id){const field=getFields().find(item=>String(item.id)===String(id));if(!field?.geometry){toast("Önce tarlanın sınırını haritada çiz.");return}window.ekinvyaNdviFieldId=field.id;$("ndviFieldTitle").textContent=`${field.name} · ${fmt(field.area)} da · Sentinel‑2 L2A`;const localDate=d=>new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10),now=new Date(),to=localDate(now),fromDate=new Date(now);fromDate.setDate(fromDate.getDate()-90);const from=localDate(fromDate);$("ndviFrom").value=from;$("ndviTo").value=to;$("ndviResults").innerHTML="";$("ndviStatus").textContent=field.ndviHistory?.length?`Son analiz: ${new Date(field.ndviHistory[0].queriedAt).toLocaleString("tr-TR")}. Yeni tarih aralığı için analiz başlat.`:"Uydu analizi için bir tarih aralığı seçip başlat.";showView("ndvi")}
 $("ndviForm").addEventListener("submit",async event=>{event.preventDefault();const field=getFields().find(item=>String(item.id)===String(window.ekinvyaNdviFieldId));if(!field?.geometry){toast("Analiz için tarla sınırı bulunamadı.");return}const from=$("ndviFrom").value,to=$("ndviTo").value,button=$("ndviRun"),status=$("ndviStatus");if(!from||!to||from>to){status.textContent="Tarih aralığını kontrol et.";return}button.disabled=true;status.textContent="Copernicus Sentinel‑2 verisi aranıyor. Bu işlem biraz sürebilir…";$("ndviResults").innerHTML="";try{const client=window.ekinvyaSupabaseClient;if(!client)throw new Error("Supabase oturumu bulunamadı. Yeniden giriş yap.");const {data:{session}}=await client.auth.getSession();if(!session?.access_token)throw new Error("Oturum süresi dolmuş. Yeniden giriş yap.");const response=await fetch("/api/ndvi",{method:"POST",headers:{"Content-Type":"application/json","Authorization":`Bearer ${session.access_token}`},body:JSON.stringify({geometry:field.geometry,from,to})});const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||"Sentinel‑2 verisi alınamadı.");const observations=Array.isArray(result.observations)?result.observations:[];if(!observations.length){status.textContent="Bu tarih aralığında bulutsuz geçerli Sentinel‑2 ölçümü bulunamadı. Tarih aralığını genişletip yeniden dene.";return}const current=getFields(),target=current.find(item=>String(item.id)===String(field.id));if(target){target.ndviHistory=[{queriedAt:new Date().toISOString(),from,to,source:"Sentinel-2 L2A",observations},...(target.ndviHistory||[])].slice(0,20);setFields(current);renderFields()}const latest=observations[observations.length-1];status.textContent=`${observations.length} geçerli 10 günlük gözlem bulundu · En son dönem ortalaması NDVI ${latest.mean.toFixed(3)}.`;$("ndviResults").innerHTML=`<div class="ndvi-summary"><div><span>Son gözlem ortalaması</span><strong>${latest.mean.toFixed(3)}</strong></div><div><span>Dönem minimumu</span><strong>${latest.min.toFixed(3)}</strong></div><div><span>Dönem maksimumu</span><strong>${latest.max.toFixed(3)}</strong></div><div><span>Geçerli piksel</span><strong>${latest.sampleCount.toLocaleString("tr-TR")}</strong></div></div><div class="ndvi-table-wrap"><table class="ndvi-table"><thead><tr><th>Gözlem dönemi</th><th>Ortalama NDVI</th><th>Min / Maks</th><th>Geçerli piksel</th><th>Bulut dışı veri</th></tr></thead><tbody>${observations.slice().reverse().map(item=>`<tr><td>${new Date(item.from).toLocaleDateString("tr-TR")} – ${new Date(item.to).toLocaleDateString("tr-TR")}</td><td><strong>${item.mean.toFixed(3)}</strong><div class="ndvi-bar"><i style="width:${Math.max(2,Math.min(100,(item.mean+1)*50))}%"></i></div></td><td>${item.min.toFixed(3)} / ${item.max.toFixed(3)}</td><td>${item.sampleCount.toLocaleString("tr-TR")}</td><td>${item.noDataCount.toLocaleString("tr-TR")}</td></tr>`).join("")}</tbody></table></div>`}catch(error){status.textContent=error.message;console.error("Sentinel‑2 NDVI analizi başarısız:",error)}finally{button.disabled=false}});
 function deleteField(id){if(deleteField.p!==id){deleteField.p=id;toast("Silmek için Sil düğmesine tekrar bas.");return}deleteField.p=null;setFields(getFields().filter(f=>f.id!==id));setCosts(getCosts().filter(c=>c.fieldId!==id));renderFields();renderSeason();toast("Tarla kaydı silindi.");}
-function useFieldForNpk(id){const f=getFields().find(x=>x.id===id);if(!f)return;$("plant").value=f.crop||"";$("area").value=f.area;calc();showView("npk");toast(`${f.name} için NPK hesabı hazırlandı.`);}
+function useFieldForNpk(id){const f=getFields().find(x=>x.id===id);if(!f)return;$("plant").value=f.crop||"";$("area").value=String(f.area).replace(".",",");calc();showView("npk");toast(`${f.name} için NPK hesabı hazırlandı.`);}
 
 const PRICE_KEY="tarla360_prices_v1",SCEN_KEY="tarla360_scen_v1";
 function getPrices(){try{return JSON.parse(localStorage.getItem(PRICE_KEY)||"{}")}catch(e){return{}}}
@@ -274,20 +309,20 @@ function setPrices(o){try{localStorage.setItem(PRICE_KEY,JSON.stringify(o));wind
 function getScen(){try{return JSON.parse(localStorage.getItem(SCEN_KEY)||"[]")}catch(e){return[]}}
 function setScen(a){try{localStorage.setItem(SCEN_KEY,JSON.stringify(a));window.ekinvyaCloud?.queueSave();return true}catch(e){toast("Senaryo kaydedilemedi.");return false}}
 function unitKg(p){if(!p||!(p.v>0))return null;return p.u==="ton"?p.v/1000:p.u==="bag"?p.v/50:p.v}
-function costOf(d){const pr=getPrices();let tot=0;const miss=[];d.rows.forEach(r=>{if(!(r.q>0))return;const k=unitKg(pr[r.name]);if(k==null){if(!miss.includes(r.name))miss.push(r.name)}else tot+=k*r.q});const ok=!miss.length&&d.area>0,per=ok?tot/d.area:null,nut=d.N+d.P+d.K;return{tot:ok?tot:null,per,perNut:ok&&nut>0?per/nut:null,miss}}
+function costOf(d){if(!d)return {tot:null,per:null,perNut:null,miss:[]};const pr=getPrices();let tot=0;const miss=[];d.rows.forEach(r=>{if(!(r.q>0))return;const k=unitKg(pr[r.name]);if(k==null){if(!miss.includes(r.name))miss.push(r.name)}else tot+=k*r.q});const ok=!miss.length&&d.area>0,per=ok?tot/d.area:null,nut=d.N+d.P+d.K;return{tot:ok?tot:null,per,perNut:ok&&nut>0?per/nut:null,miss}}
 function updCostStat(d){}
 function renderPrices(){const pr=getPrices();$("priceBody").innerHTML=PRESETS.map((x,i)=>{const p=pr[x.name]||{v:"",u:"kg"},k=unitKg(p);return `<tr data-i="${i}"><td>${x.name}</td><td><input class="pv" inputmode="decimal" style="width:90px;text-align:right;padding:7px;border:1px solid #dfe7de;border-radius:8px" value="${p.v||""}"></td><td><select class="pu" style="padding:7px;border:1px solid #dfe7de;border-radius:8px"><option value="kg">₺/kg</option><option value="bag"${p.u==="bag"?" selected":""}>₺/çuval (50 kg)</option><option value="ton"${p.u==="ton"?" selected":""}>₺/ton</option></select></td><td class="pk">${k==null?"—":fmt(k)}</td></tr>`}).join("")}
 function renderCost(){if(!$("priceBody").children.length)renderPrices();renderCostResults()}
 function renderCostResults(){
  const d=calc(),c=costOf(d);
  $("cTotal").textContent=c.tot==null?"—":`${fmt(c.tot)} ₺`;$("cPer").textContent=c.per==null?"—":fmt(c.per);$("cNut").textContent=c.perNut==null?"—":fmt(c.perNut);
- $("cInfo").textContent=`${d.plant} · ${fmt(d.area)} da · N ${fmt(d.N)} / P₂O₅ ${fmt(d.P)} / K₂O ${fmt(d.K)} kg/da`+(c.miss.length?` · Fiyatı girilmemiş: ${c.miss.join(", ")}`:"");
+ if(d) $("cInfo").textContent=`${d.plant} · ${fmt(d.area)} da · N ${fmt(d.N)} / P₂O₅ ${fmt(d.P)} / K₂O ${fmt(d.K)} kg/da`+(c.miss.length?` · Fiyatı girilmemiş: ${c.miss.join(", ")}`:"");
  const sc=getScen().map(s=>({s,c:costOf(s)})),vals=sc.map(x=>x.c.per).filter(v=>v!=null),min=vals.length?Math.min(...vals):null;
  $("scenBody").innerHTML=sc.length?sc.map(({s,c})=>`<tr><td>${escapeHtml(s.name)}<br><small style="color:var(--muted)">${escapeHtml(s.plant)} · ${fmt(s.area)} da${c.miss.length?" · fiyat eksik":""}</small></td><td>${fmt(s.N)}/${fmt(s.P)}/${fmt(s.K)}</td><td>${fmt(s.area>0?s.total/s.area:0)}</td><td>${c.per==null?"—":fmt(c.per)}</td><td>${c.tot==null?"—":fmt(c.tot)}</td><td>${c.perNut==null?"—":fmt(c.perNut)}</td><td>${c.per==null||min==null?"—":(c.per===min?`<span class="pill">En ucuz</span>`:`+${fmt(c.per-min)}`)}</td><td><button class="secondary" onclick="delScen(${s.id})">Sil</button></td></tr>`).join(""):`<tr><td colspan="8" class="emptyhint">Henüz senaryo yok. NPK hesabını yapıp “Senaryo olarak kaydet” ile ekle.</td></tr>`;
 }
 function delScen(id){setScen(getScen().filter(s=>s.id!==id));renderCostResults()}
-$("priceBody").addEventListener("input",e=>{const tr=e.target.closest("tr");if(!tr)return;const name=PRESETS[+tr.dataset.i].name,pr=getPrices();pr[name]={v:num(tr.querySelector(".pv").value),u:tr.querySelector(".pu").value};setPrices(pr);const k=unitKg(pr[name]);tr.querySelector(".pk").textContent=k==null?"—":fmt(k);renderCostResults()});
-$("saveScen").addEventListener("click",()=>{const d=calc();if(!(d.area>0)||!d.rows.length){toast("Önce NPK hesabını yap.");return}const a=getScen();a.push({id:Date.now(),name:$("scenName").value.trim()||`Senaryo ${a.length+1}`,plant:d.plant,area:d.area,rows:d.rows,N:d.N,P:d.P,K:d.K,total:d.total});if(setScen(a)){$("scenName").value="";renderCostResults();toast("Senaryo kaydedildi.")}});
+$("priceBody").addEventListener("input",e=>{const tr=e.target.closest("tr");if(!tr)return;const name=PRESETS[+tr.dataset.i].name,pr=getPrices();pr[name]={v:EkinvyaNpk.parseNumber(tr.querySelector(".pv").value)||0,u:tr.querySelector(".pu").value};setPrices(pr);const k=unitKg(pr[name]);tr.querySelector(".pk").textContent=k==null?"—":fmt(k);renderCostResults()});
+$("saveScen").addEventListener("click",()=>{const d=calc();if(!d){toast("Önce NPK hesabını yap.");return}const a=getScen();a.push({id:Date.now(),name:$("scenName").value.trim()||`Senaryo ${a.length+1}`,plant:d.plant,area:d.area,rows:d.rows,N:d.N,P:d.P,K:d.K,total:d.total});if(setScen(a)){$("scenName").value="";renderCostResults();toast("Senaryo kaydedildi.")}});
 const COST_KEY="tarla360_costs_v1",CATS=["Taban gübresi","Üst gübre","Yaprak gübresi","İlaç (genel)","Herbisit","Fungisit","İnsektisit","Tohum","Mazot / Yakıt","İşçilik","Sulama","Kira","Makine / Hizmet","Nakliye","Diğer"];
 function getCosts(){try{return JSON.parse(localStorage.getItem(COST_KEY)||"[]")}catch(e){return[]}}
 window.ekinvyaGetCosts=getCosts;

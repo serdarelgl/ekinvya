@@ -546,3 +546,9 @@ body:not(.auth-locked):not(.auth-pending) :is(a,button,input,select,textarea):fo
 .farm-cost-summary-note{align-self:end}
 .farm-cost-summary-note .cost-estimate-note{display:block;margin:0;padding:9px 10px;border:1px solid #e4ebe3;border-radius:10px;background:#fafcf9;font-weight:500}
 @media(max-width:720px){.season-record-scope{font-size:10px}.operation-form-actions{display:grid!important;grid-template-columns:1fr 1fr}.operation-form-actions>.primary,.operation-form-actions>button:last-child{grid-column:1/-1}.operation-form-actions>.primary{grid-row:1}.operation-form-actions>.secondary:last-child{grid-row:2}.operation-form-actions>#cancelOperationEdit:not([hidden]){grid-column:1/-1;grid-row:3}.profit-income-breakdown>span{flex:1 1 100%}.farm-cost-row-actions{flex-wrap:wrap}.farm-cost-row-actions button{flex:1}}
+
+/* NPK form validation */
+.npk-help{margin:10px 0;color:#526559;font-size:13px;line-height:1.5}
+#npkWarning:not([hidden]){margin:10px 0;padding:12px 14px;border:1px solid #e8bd9a;border-radius:10px;background:#fff5ea;color:#832e12;font-size:14px;line-height:1.5}
+#view-npk input[aria-invalid="true"]{border-color:#b7431b;box-shadow:0 0 0 1px #b7431b}
+#view-npk button:disabled,#saveScen:disabled{opacity:.55;cursor:not-allowed}

@@ -1,19 +1,20 @@
-const CACHE_NAME = "ekinvya-shell-v21";
+const CACHE_NAME = "ekinvya-shell-v22";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./aydinlatma.html",
-  "./styles.css?v=20261217-season-ledger-1",
-  "./app.js?v=20261217-season-ledger-1",
+  "./styles.css?v=20261220-input-map-1",
+  "./npk-input.js?v=20261220-input-map-1",
+  "./app.js?v=20261220-input-map-1",
   "./season-ledger.js?v=20261217-season-ledger-1",
-  "./farm-costs.js?v=20261217-season-ledger-1",
+  "./farm-costs.js?v=20261220-input-map-1",
   "./field-map.js",
   "./parcel-detail.js?v=20261128-gemini-flash-lite-2",
-  "./auth.js?v=20261130-login-validation-1",
+  "./auth.js?v=20261220-input-map-1",
   "./supabase-config.js",
   "./cloud-storage.js",
-  "./assets/tarla-harita-study.css?v=20261215-profile-ndvi-1",
-  "./assets/tarla-harita-study.js?v=20261215-profile-ndvi-1",
+  "./assets/tarla-harita-study.css?v=20261220-input-map-1",
+  "./assets/tarla-harita-study.js?v=20261220-input-map-1",
   "./vendor/supabase.min.js",
   "./manifest.webmanifest",
   "./favicon.svg"

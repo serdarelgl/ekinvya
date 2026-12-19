@@ -137,15 +137,18 @@
   }
 
   function updateAmountPreview() {
-    refreshFormSeasons();
     const scope = $("farmCostFormField").value;
     const fields = fieldsNow().filter(field => scope === allSeason || String(field.id) === scope);
     const raw = amount($("farmCostFormAmount").value);
     const unitMode = $("farmCostEntryMode").value === "unit";
     const area = fields.reduce((sum, field) => sum + amount(field.area), 0);
     const total = unitMode ? raw * area : raw;
-    $("farmCostTotalInput").value = raw > 0 && unitMode ? total.toFixed(2) : (raw > 0 && !unitMode ? raw.toFixed(2) : "");
-    $("farmCostUnitInput").value = raw > 0 && area > 0 ? (unitMode ? raw : total / area).toFixed(2) : "";
+    // Yazılan alana dokunma. Ara değerleri ve imleci korumak için yalnızca karşı alanı biçimlendir.
+    if (unitMode) {
+      $("farmCostTotalInput").value = raw > 0 && area > 0 ? total.toFixed(2) : "";
+    } else {
+      $("farmCostUnitInput").value = raw > 0 && area > 0 ? (total / area).toFixed(2) : "";
+    }
     const preview = $("farmCostAmountPreview");
     if (unitMode && area <= 0) preview.textContent = "₺/da girişi için geçerli parsel alanı gerekli.";
     else if (!raw && fields.some(field => amount(field.area) <= 0)) preview.textContent = "Alanı olmayan parselde toplam tutar kaydedilir; dekara maliyet alan girilince gösterilir.";
@@ -286,14 +289,13 @@
     } finally {saveButton.disabled=false;saveButton.textContent=wasEditing?"Değişikliği kaydet":"＋ Gideri kaydet";}
   });
 
-  $("farmCostTotalInput").addEventListener("input",()=>{
-    $("farmCostEntryMode").value="total";$("farmCostFormAmount").value=$("farmCostTotalInput").value;
-    $("farmCostUnitInput").value="";updateAmountPreview();
-  });
-  $("farmCostUnitInput").addEventListener("input",()=>{
-    $("farmCostEntryMode").value="unit";$("farmCostFormAmount").value=$("farmCostUnitInput").value;
-    $("farmCostTotalInput").value="";updateAmountPreview();
-  });
+  for (const [mode, input] of [["total", $("farmCostTotalInput")], ["unit", $("farmCostUnitInput")]]) {
+    input.addEventListener("input", () => {
+      $("farmCostEntryMode").value = mode;
+      $("farmCostFormAmount").value = input.value;
+      updateAmountPreview();
+    });
+  }
   $("farmCostExport").addEventListener("click",()=>{
     const fields=fieldsNow(),fieldFilter=$("farmCostFieldFilter").value,seasonFilter=$("farmCostYear").value,categoryFilter=$("farmCostCategoryFilter").value;
     const names=new Map(fields.map(field=>[String(field.id),field]));
