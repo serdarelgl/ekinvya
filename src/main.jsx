@@ -137,6 +137,15 @@ function ParsellerimApp() {
   }, [refreshForUser]);
 
   useEffect(() => {
+    window.ekinvyaOpenSatellite = id => {
+      const field = parcels.find(p => String(p.id) === String(id))
+        || (window.ekinvyaGetFields?.() || []).map(normalizeParcel).find(p => String(p.id) === String(id));
+      if (!field) return false;
+      if (!document.getElementById("view-fields")?.classList.contains("active")) window.showView?.("fields");
+      window.ekinvyaPendingSatellite = String(field.id);
+      window.ekinvyaShowParcelDetail(field);
+      return true;
+    };
     window.ekinvyaShowParcelDetail = parcelOrId => {
       const field = parcelOrId && typeof parcelOrId === "object"
         ? normalizeParcel(parcelOrId)
@@ -148,7 +157,7 @@ function ParsellerimApp() {
       setSelectedParcelId(String(field.id));
       return true;
     };
-    return () => { delete window.ekinvyaShowParcelDetail; };
+    return () => { delete window.ekinvyaShowParcelDetail; delete window.ekinvyaOpenSatellite; };
   }, [parcels]);
 
   useEffect(() => {

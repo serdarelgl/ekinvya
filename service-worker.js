@@ -1,7 +1,8 @@
-const CACHE_NAME = "ekinvya-shell-v23";
+const CACHE_NAME = "ekinvya-shell-v24";
 const APP_SHELL = [
   "./",
   "./index.html",
+  "./satellite-panel.css?v=20261220-ndvi-1",
   "./deneme.html",
   "./deneme.css?v=20261220-today-1",
   "./deneme.js?v=20261220-today-1",
@@ -15,7 +16,7 @@ const APP_SHELL = [
   "./aydinlatma.html",
   "./styles.css?v=20261220-today-1",
   "./npk-input.js?v=20261220-today-1",
-  "./app.js?v=20261220-today-1",
+  "./app.js?v=20261220-ndvi-1",
   "./season-ledger.js?v=20261217-season-ledger-1",
   "./farm-costs.js?v=20261220-today-1",
   "./field-map.js",
@@ -23,8 +24,8 @@ const APP_SHELL = [
   "./auth.js?v=20261220-today-1",
   "./supabase-config.js",
   "./cloud-storage.js?v=20261220-today-1",
-  "./assets/tarla-harita-study.css?v=20261220-today-1",
-  "./assets/tarla-harita-study.js?v=20261220-today-1",
+  "./assets/tarla-harita-study.css?v=20261220-ndvi-1",
+  "./assets/tarla-harita-study.js?v=20261220-ndvi-1",
   "./vendor/supabase.min.js",
   "./manifest.webmanifest",
   "./favicon.svg"

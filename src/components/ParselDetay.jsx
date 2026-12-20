@@ -1,3 +1,5 @@
+import SatellitePanel from "./SatellitePanel.jsx";
+import { makeSeries } from "../satellite-observations.js";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import GeminiAiChat from "./GeminiAiChat.jsx";
 import {
@@ -122,8 +124,11 @@ function SentinelParcelMap({ parcelId, geometry, center, rasterUrl, mapMode, onM
     const bounds = geometryBounds(geometry);
     if (bounds && boundary.getBounds().isValid()) map.fitBounds(boundary.getBounds(), { padding: [28, 28], maxZoom: 18 });
     mapRef.current = { map, imagery, labels, boundary, indexOverlay: null, bounds };
+    const observer = new ResizeObserver(() => map.invalidateSize());
+    observer.observe(container);
     const resize = window.setTimeout(() => map.invalidateSize(), 120);
     return () => {
+      observer.disconnect();
       window.clearTimeout(resize);
       map.remove();
       mapRef.current = null;
@@ -157,15 +162,6 @@ function SentinelParcelMap({ parcelId, geometry, center, rasterUrl, mapMode, onM
   return (
     <div className="relative h-[380px] overflow-hidden rounded-2xl bg-slate-100" role="region" aria-label="Parsel uydu ve Sentinel-2 indeks haritası">
       <div ref={containerRef} className="h-full w-full" />
-      <label className="absolute right-3 top-3 z-[1000]">
-        <span className="sr-only">Harita görünümü</span>
-        <select value={mapMode} onChange={event => onMapModeChange(event.target.value)} aria-label="Harita görünümü"
-          className="max-w-[190px] rounded-xl border border-white/80 bg-white/95 px-3 py-2 text-xs font-bold text-slate-800 shadow-lg outline-none focus-visible:ring-2 focus-visible:ring-emerald-600">
-          <option value="combined">Harita &amp; Canlılık</option>
-          <option value="satellite">Sadece Uydu</option>
-          <option value="index">Sadece Canlılık</option>
-        </select>
-      </label>
       {!window.L && <div className="absolute inset-0 grid place-items-center bg-slate-100 p-5 text-center text-sm text-slate-600">Uydu haritası yüklenemedi. İnternet bağlantısını kontrol et.</div>}
       {!geometry && <div className="absolute bottom-3 left-3 rounded-lg bg-white/95 px-3 py-2 text-xs font-semibold text-slate-700 shadow">Parsel sınırı kaydedilmemiş</div>}
     </div>
@@ -186,6 +182,7 @@ export default function ParselDetay({ parcel, onBack, onDelete }) {
   const [satelliteObservations, setSatelliteObservations] = useState(savedObservations);
   const [selectedObservationKey, setSelectedObservationKey] = useState("");
   const [selectedIndex, setSelectedIndex] = useState("NDVI");
+  const [rasterRevision, setRasterRevision] = useState(0);
   const [mapMode, setMapMode] = useState("combined");
   const [analysisRevision, setAnalysisRevision] = useState(0);
   const [analysisState, setAnalysisState] = useState({ loading: false, message: "" });
@@ -342,7 +339,7 @@ export default function ParselDetay({ parcel, onBack, onDelete }) {
       controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [String(parcel.id), geometryKey, selectedIndex, selectedRecordKey]);
+  }, [String(parcel.id), geometryKey, selectedIndex, selectedRecordKey, rasterRevision]);
 
   const area = Number(String(parcel.areaDecare ?? parcel.area_decare ?? parcel.area ?? 0).replace(",", ".")) || 0;
   const crop = parcel.crop || parcel.crop_type || "";
@@ -354,42 +351,8 @@ export default function ParselDetay({ parcel, onBack, onDelete }) {
   const latestObservation = recentSatelliteObservations[0] || null;
   const latestNdvi = observationIndexValue(latestObservation, "NDVI");
   const ndvi = latestNdvi == null ? Number.NaN : latestNdvi;
-  const activeValue = observationIndexValue(selectedObservation, selectedIndex);
-  const activeNdvi = observationIndexValue(selectedObservation, "NDVI");
-  const activeDistribution = selectedIndex === "NDVI" ? selectedObservation?.distribution : null;
-  const distributionTotal = Number(activeDistribution?.sampleCount || selectedObservation?.sampleCount) || 0;
-  const expectedNdviPixels = area > 0 ? area * 10 : null;
-  const pixelCoveragePercent = expectedNdviPixels ? Math.min(100, distributionTotal / expectedNdviPixels * 100) : null;
-  const distributionReliable = distributionTotal >= 20 && pixelCoveragePercent != null && pixelCoveragePercent >= 50;
-  const distributionPercent = key => distributionReliable
-    ? Math.max(0, Math.min(100, Number(activeDistribution?.[key] || 0) / distributionTotal * 100))
-    : null;
-  const sparsePercent = distributionPercent("low");
-  const developingPercent = distributionPercent("developing");
-  const densePercent = distributionPercent("dense");
-  const denseDecare = densePercent == null ? null : area * densePercent / 100;
-  const developingDecare = developingPercent == null ? null : area * developingPercent / 100;
-  const sparseDecare = sparsePercent == null ? null : area * sparsePercent / 100;
-  const scoreProgress = activeValue == null ? 0 : selectedIndex === "NDVI"
-    ? Math.max(0, Math.min(100, (activeValue + 1) / 2 * 100))
-    : Math.max(0, Math.min(100, (activeValue - indexMeta[selectedIndex].min) / (indexMeta[selectedIndex].max - indexMeta[selectedIndex].min) * 100));
-  const ringColor = selectedIndex === "NDVI" && activeValue != null
-    ? activeValue < 0.3 ? "#dc4b42" : activeValue < 0.55 ? "#d99a22" : "#12804a"
-    : "#12804a";
-  const activeObservationPosition = recentSatelliteObservations.findIndex(item => `${String(item.from).slice(0, 10)}|${String(item.to || item.from).slice(0, 10)}` === selectedRecordKey);
-  const previousObservation = activeObservationPosition >= 0 ? recentSatelliteObservations[activeObservationPosition + 1] : null;
-  const previousValue = observationIndexValue(previousObservation, selectedIndex);
-  const changePercent = activeValue != null && previousValue != null && previousValue !== 0
-    && (selectedIndex !== "NDVI" || distributionReliable)
-    ? (activeValue - previousValue) / Math.abs(previousValue) * 100
-    : null;
-  const validPixels = Number(selectedObservation?.indices?.[selectedIndex]?.sampleCount ?? selectedObservation?.sampleCount) || 0;
-  const noDataPixels = Number(selectedObservation?.noDataCount);
-  const maskedPercent = Number.isFinite(noDataPixels) && validPixels + noDataPixels > 0
-    ? noDataPixels / (validPixels + noDataPixels) * 100
-    : null;
-  const plantingDate = parcel.plantingDate || parcel.planting_date || "";
-  const plantingDays = plantingDate ? Math.floor((Date.now() - new Date(`${String(plantingDate).slice(0, 10)}T00:00:00`).getTime()) / 86_400_000) : null;
+  const series = useMemo(() => makeSeries(recentSatelliteObservations, selectedIndex, area), [observationSource, selectedIndex, area]);
+  const day = Math.max(0, series.findIndex(row => row.key === selectedRecordKey));
 
   const addCost = () => {
     const openCostDialog = window.ekinvyaOpenFarmCostDialog;
@@ -513,123 +476,13 @@ export default function ParselDetay({ parcel, onBack, onDelete }) {
           ) : <p className="mt-4 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-600">Bu parsele henüz gider kaydedilmedi. Tohum, gübre, mazot ve işçilik giderlerini eklediğinde toplam ve dekar başı maliyet burada görünür.</p>}
         </section>
 
-        <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 xl:col-span-2" aria-labelledby="parcelBoundaryTitle">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="flex min-w-0 items-start gap-3">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700"><Sprout className="h-5 w-5" aria-hidden="true" /></span>
-              <div className="min-w-0"><p className="text-[10px] font-extrabold tracking-[0.15em] text-emerald-700">PARSEL SAĞLIĞI · GERÇEK UYDU VERİSİ</p><h2 id="parcelBoundaryTitle" className="mt-1 text-lg font-extrabold text-slate-900 sm:text-xl">{indexMeta[selectedIndex].title}</h2><p className="mt-1 truncate text-xs text-slate-500">{parcel.name || "Parsel"} · {crop || "Ürün belirtilmedi"} · Sentinel‑2 ({indexMeta[selectedIndex].resolution})</p></div>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[10px] font-bold text-emerald-800">● Sentinel‑2</span>
-              <button type="button" onClick={() => setAnalysisRevision(value => value + 1)} disabled={!geometry || analysisState.loading}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50" aria-label="Uydu gözlemlerini yenile">
-                <RefreshCw className={`h-3.5 w-3.5 ${analysisState.loading ? "animate-spin" : ""}`} aria-hidden="true" /> Yenile
-              </button>
-              <button type="button" onClick={editBoundary} className="rounded-lg border border-slate-200 px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Sınırı düzenle</button>
-            </div>
-          </div>
-
-          <div className="mt-4 flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Sentinel-2 spektral indeksi">
-            {Object.entries(indexMeta).map(([index, descriptor]) => <button key={index} type="button" onClick={() => setSelectedIndex(index)} aria-pressed={selectedIndex === index}
-              className={`min-h-10 shrink-0 rounded-xl border px-3 py-2 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${selectedIndex === index ? "border-emerald-400 bg-emerald-50 text-emerald-800" : "border-slate-200 bg-white text-slate-600 hover:border-emerald-200 hover:bg-emerald-50/50"}`}>
-              {descriptor.tab}
-            </button>)}
-          </div>
-
-          <div className="mt-2">
-            <SentinelParcelMap parcelId={parcel.id} geometry={geometry} center={center} rasterUrl={rasterState.url} mapMode={mapMode} onMapModeChange={setMapMode} />
-            <div className="mt-2 flex items-center gap-2 px-1" aria-label={`${selectedIndex} renk ölçeği`}>
-              <span className="text-[9px] font-semibold text-slate-500">{indexMeta[selectedIndex].min.toFixed(1)}</span>
-              <span className="h-2 flex-1 rounded-full" style={{ background: `linear-gradient(90deg,${indexMeta[selectedIndex].colors.join(",")})` }} />
-              <span className="text-[9px] font-semibold text-slate-500">{indexMeta[selectedIndex].max.toFixed(1)}</span>
-              <span className="ml-1 text-[9px] font-bold text-slate-600">{selectedIndex} renk ölçeği</span>
-            </div>
-            <div className="mt-2 flex min-h-6 flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500" role="status" aria-live="polite">
-              <span>{rasterState.loading ? rasterState.error : rasterState.error || (rasterState.url ? `${indexMeta[selectedIndex].title} · ${selectedObservation ? `${dateLabel(selectedObservation.from)} – ${dateLabel(selectedObservation.to || selectedObservation.from)}` : ""} · gerçek Sentinel‑2 L2A rasteri` : "İndeks haritası için bulutsuz bir geçiş bekleniyor.")}</span>
-              <span>{analysisState.message}</span>
-            </div>
-          </div>
-
-          <div className="mt-4 grid gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-3 sm:grid-cols-[112px_minmax(0,1fr)_minmax(150px,0.8fr)] sm:items-center sm:p-4">
-            <div className="flex items-center gap-3 sm:block sm:text-center">
-              <svg width="76" height="76" viewBox="0 0 88 88" className="shrink-0" role="img" aria-label={activeValue == null ? "Uydu ölçümü bekleniyor" : `${indexMeta[selectedIndex].tab} değeri ${activeValue.toFixed(3)}`}>
-                <circle cx="44" cy="44" r="35" fill="none" stroke="#e2e8e4" strokeWidth="8" />
-                <circle cx="44" cy="44" r="35" fill="none" stroke={ringColor} strokeWidth="8" strokeLinecap="round" strokeDasharray={`${2 * Math.PI * 35}`} strokeDashoffset={`${2 * Math.PI * 35 * (1 - scoreProgress / 100)}`} transform="rotate(-90 44 44)" />
-                <text x="44" y="42" textAnchor="middle" className="fill-slate-900" fontSize="15" fontWeight="800">{activeValue == null ? "—" : activeValue.toFixed(2)}</text>
-                <text x="44" y="57" textAnchor="middle" className="fill-slate-500" fontSize="8" fontWeight="700">{selectedIndex === "NDVI" ? "NDVI" : "Skala"}</text>
-              </svg>
-              <p className="text-[10px] font-semibold text-slate-500 sm:mt-1">{selectedIndex === "NDVI" ? "Ham değer · yüzde değildir" : indexMeta[selectedIndex].resolution}</p>
-            </div>
-            <div className="min-w-0">
-              <p className="text-[10px] font-extrabold tracking-wider text-slate-500">{selectedIndex === "NDVI" && !distributionReliable ? "ÖRNEKLEM ORTALAMASI NDVI" : `PARSEL ORTALAMA ${selectedIndex}`}</p>
-              <div className="mt-1 flex flex-wrap items-baseline gap-2"><strong className="text-3xl font-extrabold tracking-tight text-slate-900">{activeValue == null ? "—" : activeValue.toFixed(3)}</strong><span className="text-sm font-bold text-emerald-800">({selectedIndex})</span></div>
-              <p className="mt-1 text-xs text-slate-500">Geçiş: {selectedObservation ? dateLabel(selectedObservation.from) : "—"} · Bulut/maske dışı: {maskedPercent == null ? "—" : `%${maskedPercent.toFixed(1)}`} · {validPixels ? `${validPixels.toLocaleString("tr-TR")} geçerli piksel` : "ölçüm yok"}</p>
-              {selectedIndex === "NDVI" && <div className="mt-3">
-                <div className="mb-1 flex justify-between text-[9px] font-semibold text-slate-500"><span>PARSEL ORTALAMASI</span><span>{activeValue == null ? "—" : activeValue.toFixed(2)}</span></div>
-                <div className="relative h-3 rounded-full" style={{ background: "linear-gradient(90deg,#9a7151 0%,#e7c56b 34%,#a8d68c 67%,#13733d 100%)" }}>
-                  {activeValue != null && <span className="absolute -top-6 h-7 -translate-x-1/2 rounded-lg bg-slate-900 px-2 py-1 text-[10px] font-bold text-white shadow" style={{ left: `${Math.max(0, Math.min(100, (activeValue + 0.2) / 1.1 * 100))}%` }}>{activeValue.toFixed(2)}<i className="absolute -bottom-1 left-1/2 h-2 w-2 -translate-x-1/2 rotate-45 bg-slate-900" /></span>}
-                  {activeValue != null && <span className="absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-slate-900 shadow" style={{ left: `${Math.max(0, Math.min(100, (activeValue + 0.2) / 1.1 * 100))}%` }} />}
-                </div>
-                <div className="mt-1 flex justify-between text-[9px] text-slate-500"><span>Toprak / Anız</span><span>Yoğun yeşil örtü</span></div>
-              </div>}
-            </div>
-            <div className="flex flex-wrap items-start gap-2 sm:block sm:text-right">
-              {selectedIndex === "NDVI" && activeValue != null ? <span className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold ${!distributionReliable ? "border-amber-200 bg-amber-50 text-amber-800" : activeValue < 0.3 ? "border-red-200 bg-red-50 text-red-700" : activeValue < 0.55 ? "border-amber-200 bg-amber-50 text-amber-800" : "border-emerald-200 bg-emerald-50 text-emerald-800"}`}>
-                {!distributionReliable ? "Yetersiz uydu kapsamı" : activeValue < 0.3 ? "Düşük NDVI göstergesi" : activeValue < 0.55 ? "Orta NDVI göstergesi" : "Yüksek NDVI göstergesi"}
-              </span> : <span className="inline-flex rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[10px] font-bold text-slate-600">{activeValue == null ? "Ölçüm bekleniyor" : "Spektral gösterge"}</span>}
-              <p className={`mt-1 text-xs font-extrabold ${changePercent == null ? "text-slate-500" : changePercent >= 0 ? "text-emerald-700" : "text-amber-700"}`}>
-                {changePercent == null ? "Önceki geçişle karşılaştırma yok" : `${changePercent >= 0 ? "↗ +" : "↘ "}%${Math.abs(changePercent).toFixed(1)} · Önceki geçişe göre`}
-              </p>
-            </div>
-          </div>
-
-          {selectedIndex === "NDVI" && activeValue != null && !distributionReliable && <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs leading-relaxed text-amber-950" role="status">
-            <strong>Bu gözlem parsel geneli için yeterli değil.</strong> {distributionTotal.toLocaleString("tr-TR")} geçerli piksel bulundu{pixelCoveragePercent == null ? "." : `; 10 m piksel alanına göre yaklaşık %${pixelCoveragePercent.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} kapsam sağlıyor.`} Bu nedenle parsel geneli sınıf dağılımı ve dekara çevrilmiş alan gösterilmiyor. Daha fazla geçerli piksel içeren bulutsuz bir geçiş bekleyin.
-          </div>}
-          {selectedIndex === "NDVI" && activeDistribution && distributionReliable && <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-4">
-            <div className="flex flex-wrap items-baseline justify-between gap-2"><h3 className="text-sm font-extrabold text-slate-900">Parsel Durum Haritası</h3><p className="text-[10px] text-slate-500">{distributionTotal.toLocaleString("tr-TR")} geçerli piksel · 10 m · yaklaşık %{pixelCoveragePercent.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} kapsam</p></div>
-            <div className="mt-3 flex h-4 overflow-hidden rounded-full bg-slate-100" aria-label="NDVI sınıflarına göre geçerli piksel dağılımı">
-              <span className="bg-emerald-700" style={{ width: `${densePercent || 0}%` }} title={`Gür yeşil %${(densePercent || 0).toFixed(1)}`} />
-              <span className="bg-lime-300" style={{ width: `${developingPercent || 0}%` }} title={`Gelişen %${(developingPercent || 0).toFixed(1)}`} />
-              <span className="bg-amber-700" style={{ width: `${sparsePercent || 0}%` }} title={`Zayıf / seyrek %${(sparsePercent || 0).toFixed(1)}`} />
-            </div>
-            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
-              {[
-                { title: "Gür Yeşil", percent: densePercent, decare: denseDecare, dot: "bg-emerald-700" },
-                { title: "Gelişen", percent: developingPercent, decare: developingDecare, dot: "bg-lime-400" },
-                { title: "Zayıf / Seyrek", percent: sparsePercent, decare: sparseDecare, dot: "bg-amber-700" },
-              ].map(item => <div key={item.title} className="rounded-xl border border-slate-100 bg-slate-50 p-3">
-                <p className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600"><i className={`h-2 w-2 rounded-full ${item.dot}`} />{item.title}</p>
-                <strong className="mt-1 block text-lg font-extrabold text-slate-900">{item.percent == null ? "—" : `%${item.percent.toFixed(1)}`}</strong>
-                <span className="text-[10px] text-slate-500">{item.decare == null ? "—" : `${item.decare.toLocaleString("tr-TR", { maximumFractionDigits: 2 })} da · yaklaşık`}</span>
-              </div>)}
-            </div>
-            <p className="mt-2 text-[10px] leading-relaxed text-slate-500">Piksel sınıfları Sentinel Hub histogramı NDVI &lt; 0,2 / 0,2–0,5 / ≥ 0,5 eşiklerinden hesaplanır. Dekar karşılığı piksel oranıyla yaklaşıklaştırılmıştır; kadastro alanı veya verim ölçümü değildir.</p>
-          </div>}
-          {selectedIndex !== "NDVI" && <p className="mt-3 rounded-xl bg-slate-50 p-3 text-[11px] leading-relaxed text-slate-600">{selectedIndex === "NDRE" ? "NDRE klorofile duyarlı bir spektral göstergedir; azot miktarını doğrudan ölçmez. Kaynak bantlar 20 m çözünürlüktedir." : `${selectedIndex} spektral indeksi tek başına toprak nemi, hastalık veya verim teşhisi değildir. Gösterilen kaynak çözünürlük: ${indexMeta[selectedIndex].resolution}.`}</p>}
-
-          {selectedIndex === "NDVI" && distributionReliable && plantingDays != null && plantingDays >= 0 && plantingDays < 35 && activeNdvi != null && activeNdvi < 0.35 && <div className="mt-3 rounded-xl border border-sky-300 bg-sky-50/70 p-3 text-xs leading-relaxed text-sky-950">Erken dönem — örtü henüz oluşuyor: Ekimden {plantingDays} gün geçti; bitkiler küçük olduğu için canlılık skoru düşük çıkabilir. Çıkış durumunu görmek için “Erken Çıkış (SAVI)” sekmesine bakın.</div>}
-          {selectedIndex === "NDVI" && sparsePercent != null && sparsePercent > 60 && <div className="mt-2 rounded-xl border border-sky-300 bg-sky-50/70 p-3 text-xs leading-relaxed text-sky-950">Sorun parselin geneline yayılmış: Parselin %{sparsePercent.toFixed(1)}'i zayıf bölgede. Sorun tek bir noktada değil tarlanın bütününde ortak olabileceğinden parsel geneli saha kontrolü gerekir.</div>}
-
-          <div className="mt-5">
-            <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2"><h3 className="text-sm font-extrabold text-slate-900">Bulutsuz Uydu Gözlem Geçmişi</h3><span className="text-[10px] text-slate-500">Son 6 ay · en fazla 12 geçerli 10 günlük gözlem penceresi</span></div>
-            {recentSatelliteObservations.length ? <div className="flex snap-x gap-2 overflow-x-auto pb-2" aria-label="Bulutsuz Sentinel-2 gözlem geçmişi">
-              {recentSatelliteObservations.slice(0, 12).map((record, position) => {
-                const key = `${String(record.from).slice(0, 10)}|${String(record.to || record.from).slice(0, 10)}`;
-                const value = observationIndexValue(record, selectedIndex);
-                const height = value == null ? 0 : Math.max(7, Math.min(100, (value - indexMeta[selectedIndex].min) / (indexMeta[selectedIndex].max - indexMeta[selectedIndex].min) * 100));
-                const selected = key === selectedRecordKey;
-                return <button key={key} type="button" onClick={() => setSelectedObservationKey(key)} aria-pressed={selected} aria-label={`${position === 0 ? "Son gözlem" : `${12 - position}. gözlem`}, ${dateLabel(record.from)}, ${selectedIndex} ${value == null ? "ölçümü yok" : value.toFixed(3)}`}
-                  className={`flex min-h-32 min-w-[88px] snap-start flex-col items-center justify-between rounded-xl border p-2 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${selected ? "border-emerald-500 bg-emerald-50/60" : "border-slate-200 bg-white hover:bg-slate-50"}`}>
-                  <span className="text-[9px] font-extrabold text-slate-600">{position === 0 ? "Son Gözlem" : `${12 - position}. Gözlem`}</span>
-                  <span className="text-[9px] text-slate-500">{dateLabel(record.from)}</span>
-                  <span className="flex h-8 w-4 items-end overflow-hidden rounded-full bg-slate-100"><i className="w-full rounded-full bg-gradient-to-t from-amber-700 via-lime-400 to-emerald-700" style={{ height: `${height}%` }} /></span>
-                  <strong className="text-xs font-extrabold text-slate-800">{value == null ? "—" : value.toFixed(2)}</strong>
-                </button>;
-              })}
-            </div> : <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-xs text-slate-600" role="status">{analysisState.loading ? "Bulutsuz geçişler sorgulanıyor…" : "Henüz gerçek Sentinel‑2 ölçümü yok. Sınır ve Copernicus bağlantısı doğrulandığında son altı ay otomatik sorgulanır."}</div>}
-          </div>
-        </section>
+        <SatellitePanel parcel={parcel} area={area} crop={crop} series={series} day={day}
+          selectPeriod={setSelectedObservationKey} index={selectedIndex} meta={indexMeta[selectedIndex]}
+          selectIndex={setSelectedIndex} mode={mapMode} setMode={setMapMode} raster={rasterState}
+          analysis={analysisState} refresh={() => setAnalysisRevision(value => value + 1)}
+          retry={() => setRasterRevision(value => value + 1)} editBoundary={editBoundary} geometry={geometry}>
+          <SentinelParcelMap parcelId={parcel.id} geometry={geometry} center={center} rasterUrl={rasterState.url} mapMode={mapMode} onMapModeChange={setMapMode}/>
+        </SatellitePanel>
 
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6" aria-labelledby="parcelSatelliteTitle">
           <div className="flex items-start justify-between gap-3"><div><p className="text-[11px] font-bold tracking-wider text-sky-700">UYDU VE HAVA</p><h2 id="parcelSatelliteTitle" className="mt-1 text-lg font-extrabold text-slate-900">Saha gözlemleri</h2></div><Satellite className="h-5 w-5 text-emerald-700" /></div>
