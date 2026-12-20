@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#163f35">
+  <meta name="description" content="Ekinvya'yı üye olmadan dene. Gübre etiketinden dekara düşen NPK miktarını hesapla, örnek tarlaları ve yetiştiricilik rehberlerini incele.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Üyeliksiz deneme | Ekinvya</title>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./deneme.css?v=20261220-today-1">
+  <script defer src="./npk-input.js?v=20261220-today-1"></script>
+  <script defer src="./deneme.js?v=20261220-today-1"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap bar">
+      <a href="/" class="brand" aria-label="Ekinvya ana sayfa"><img src="./favicon.svg" width="38" height="38" alt="">Ekinvya</a>
+      <nav aria-label="Üyeliksiz deneme">
+        <a href="#npk" aria-current="page">NPK hesabı</a>
+        <a href="#tarla">Örnek tarla</a>
+        <a href="#rehber">Rehberler</a>
+      </nav>
+      <div class="actions">
+        <a href="/?giris=1">Giriş yap</a>
+        <a href="/?uyelik=1" class="button">Üye ol</a>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <noscript>Örnek tarlaları görmek ve hesap yapmak için JavaScript'i etkinleştir.</noscript>
+    <section id="npk" aria-labelledby="npk-heading">
+      <div class="intro">
+        <span class="kicker">Üyeliksiz deneme</span>
+        <h1 id="npk-heading" tabindex="-1">NPK hesaplayıcı</h1>
+        <p>Alanı ve tarlanın tamamında kullanılan gübre miktarını gir. Dekar başına düşen besin miktarını gör.</p>
+      </div>
+      <div class="split">
+        <div class="paper editor">
+          <div class="spread">
+            <label for="area">Tarla alanı <span>(dekar)</span></label>
+            <button type="button" id="reset" class="text-button">Örneğe dön</button>
+          </div>
+          <div class="area-line">
+            <div class="with-unit">
+              <input id="area" type="text" inputmode="decimal" autocomplete="off" value="20" aria-describedby="area-hint">
+              <span aria-hidden="true">da</span>
+            </div>
+            <small id="area-hint">1 dekar = 1.000 m²</small>
+          </div>
+          <div id="fertilizers"></div>
+          <template id="fertilizer-row">
+            <fieldset>
+              <legend></legend>
+              <div class="entry">
+                <label class="kind">Gübre cinsi<select class="preset"></select></label>
+                <label class="weight">Toplam kg<input type="text" inputmode="decimal" autocomplete="off" class="q"></label>
+                <label>N (%)<input type="text" inputmode="decimal" autocomplete="off" class="n"></label>
+                <label>P₂O₅ (%)<input type="text" inputmode="decimal" autocomplete="off" class="p"></label>
+                <label>K₂O (%)<input type="text" inputmode="decimal" autocomplete="off" class="k"></label>
+              </div>
+              <button type="button" class="remove text-button">Kaldır</button>
+            </fieldset>
+          </template>
+          <button type="button" class="button outline" id="add"><span aria-hidden="true">+</span> Gübre ekle</button>
+          <small>Etiketteki yüzdeleri değiştirebilirsin. Ondalık sayılar için virgül kullan. Örneğin 1.250,50 kg.</small>
+          <p role="alert" id="errors" hidden></p>
+        </div>
+        <aside class="result" aria-labelledby="result-heading">
+          <svg class="contours" width="180" height="98" viewBox="0 0 180 98" fill="none" stroke="currentColor" aria-hidden="true">
+            <path id="contour" d="M-70 -4C3 94 54 -16 99 40S172 98 218 84"/>
+            <use href="#contour" y="-11"/><use href="#contour" y="-22"/><use href="#contour" y="-33"/>
+            <use href="#contour" y="-44"/><use href="#contour" y="-55"/><use href="#contour" y="-66"/>
+          </svg>
+          <h2 id="result-heading">Hesap sonucu</h2>
+          <div aria-live="polite" aria-atomic="true">
+            <p id="coverage"></p>
+            <dl class="nutrients">
+              <div><dt><b>N</b> Azot</dt><dd><strong id="outN">—</strong> kg/da</dd></div>
+              <div><dt><b>P₂O₅</b> Fosfor pentoksit</dt><dd><strong id="outP">—</strong> kg/da</dd></div>
+              <div><dt><b>K₂O</b> Potasyum oksit</dt><dd><strong id="outK">—</strong> kg/da</dd></div>
+            </dl>
+            <dl class="summary">
+              <div><dt>Toplam gübre</dt><dd id="total">—</dd></div>
+              <div><dt>Dekara gübre</dt><dd id="per-area">—</dd></div>
+            </dl>
+          </div>
+          <small>Hesap, girdiğin etiket oranlarına dayanır. Doz kararı için toprak analizini bir ziraat mühendisiyle değerlendir.</small>
+        </aside>
+      </div>
+    </section>
+
+    <section id="tarla" aria-labelledby="field-heading" hidden>
+      <div class="intro">
+        <span class="kicker">Örnek veriler</span>
+        <h1 id="field-heading" tabindex="-1">Tarla ve sezon takibi</h1>
+        <p>Temsili haritadan bir tarla seç. Alanı, sezon giderlerini ve dekara maliyeti karşılaştır.</p>
+      </div>
+      <div class="split">
+        <div class="map" role="group" aria-label="Örnek tarlalar">
+          <svg viewBox="0 0 600 420" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+            <defs>
+              <pattern id="planting" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(26)">
+                <path d="M0 0v10" stroke="#183d2a" stroke-opacity=".17" stroke-width="4"/>
+              </pattern>
+              <pattern id="furrow" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(-53)">
+                <path d="M0 0v8" stroke="#fff" stroke-opacity=".23" stroke-width="3"/>
+              </pattern>
+              <g id="tree"><circle r="8" fill="#628653"/><circle r="6" cx="-2" cy="-2" fill="#7ea665"/></g>
+            </defs>
+            <path fill="#dde3be" d="M0 0h600v420H0z"/>
+            <path fill="#b3c297" d="M0 0h380L0 135zm600 167V0H410zM0 340l245 80H0z"/>
+            <path fill="url(#planting)" d="M0 0h600v420H0z"/>
+            <path d="M-20 332L644 99M8 151L444 -6M380 -8L624 191M221 415L-4 345M200 -9l156 460" fill="none" stroke="#f6efd9" stroke-width="12"/>
+            <path d="M484 -10C686 184 401 183 514 445" fill="none" stroke="#89bda9" stroke-width="39"/>
+            <path d="M484 -10C686 184 401 183 514 445" fill="none" stroke="#c1e4e4" stroke-width="26"/>
+            <path d="M488 -10C690 184 405 183 518 445" fill="none" stroke="#e4f3ec" stroke-width="3"/>
+            <defs>
+              <path id="plot-a" d="M31 148L213 84l60 171-201 70z"/>
+              <path id="plot-b" d="M230 77l143-51 151 115-234 108z"/>
+              <path id="plot-c" d="M137 319l323-114-27 146-207 52-76-32z"/>
+            </defs>
+            <g class="shapes" stroke="#fffff0" stroke-width="2" stroke-linejoin="round">
+              <use href="#plot-a" fill="#94b771" data-field="0" class="active"/>
+              <use href="#plot-b" fill="#dfc064" data-field="1"/>
+              <use href="#plot-c" fill="#6f9f6d" data-field="2"/>
+            </g>
+            <g pointer-events="none">
+              <use href="#plot-a" fill="url(#furrow)"/>
+              <use href="#plot-b" fill="url(#planting)"/>
+              <use href="#plot-c" fill="url(#furrow)"/>
+              <use href="#tree" x="66" y="115"/><use href="#tree" x="80" y="109"/><use href="#tree" x="94" y="106"/>
+              <use href="#tree" x="111" y="99"/><use href="#tree" x="452" y="316"/><use href="#tree" x="455" y="300"/>
+              <use href="#tree" x="460" y="283"/><use href="#tree" x="464" y="267"/><use href="#tree" x="448" y="333"/>
+            </g>
+          </svg>
+          <button type="button" data-field="0" aria-pressed="true"><b>Tepe</b> Buğday</button>
+          <button type="button" data-field="1" aria-pressed="false"><b>Pınar</b> Ayçiçeği</button>
+          <button type="button" data-field="2" aria-pressed="false"><b>Çayır</b> Kanola</button>
+          <span>Temsili harita</span>
+        </div>
+        <aside class="paper detail">
+          <span class="kicker">Örnek sezon · 2025/26</span>
+          <div aria-live="polite" aria-atomic="true">
+            <h2 id="field-name"></h2>
+            <p id="field-crop"></p>
+            <dl id="ledger"></dl>
+            <dl class="totals">
+              <div><dt>Sezon gideri</dt><dd id="field-total"></dd></div>
+              <div><dt>Dekara maliyet</dt><dd id="field-unit"></dd></div>
+            </dl>
+          </div>
+          <button type="button" class="button" id="use-area">Alanı NPK hesabına aktar</button>
+        </aside>
+      </div>
+    </section>
+
+    <section id="rehber" aria-labelledby="guide-heading" hidden>
+      <div class="intro">
+        <span class="kicker">Trakya ve Marmara</span>
+        <h1 id="guide-heading" tabindex="-1">Yetiştiricilik rehberleri</h1>
+        <p>Buğday, ayçiçeği ve kanola için bölgesel ekim dönemleri ve tarlada kontrol edilecekler.</p>
+      </div>
+      <div class="guides">
+        <article class="paper">
+          <svg viewBox="0 0 80 80" aria-hidden="true">
+            <path d="M19 69L61 11M34 48Q19 40 29 25Q38 33 34 48ZM46 32Q35 23 42 12Q51 20 46 32ZM35 48Q45 36 59 44Q51 55 35 48ZM48 31Q58 21 69 28Q58 39 48 31ZM54 22Q54 9 66 6Q66 17 54 22ZM24 60Q33 53 46 60Q33 68 24 60Z"/>
+          </svg>
+          <h2>Buğday</h2>
+          <p class="period">Trakya · 15 Ekim – 15 Kasım</p>
+          <ul>
+            <li>Bölgeye uyumlu bir çeşit seçerken önceki ürünü ve ekim nöbetini dikkate al.</li>
+            <li>Düzenli çıkış için tohum yatağını kontrol et. Gübre planını toprak analizine göre hazırla.</li>
+          </ul>
+          <a href="https://arastirma.tarimorman.gov.tr/ttae/Sayfalar/Detay.aspx?SayfaId=46" target="_blank" rel="noopener noreferrer">Enstitünün buğday rehberi ↗</a>
+        </article>
+        <article class="paper">
+          <svg viewBox="0 0 80 80" aria-hidden="true">
+            <path d="M39 72V41M39 66Q40 49 60 49Q56 66 39 66ZM39 59Q34 45 18 47Q22 59 39 59Z"/>
+            <ellipse id="petals" rx="6" ry="21" cx="39" cy="25"/>
+            <use href="#petals" transform="rotate(45 39 25)"/><use href="#petals" transform="rotate(90 39 25)"/><use href="#petals" transform="rotate(135 39 25)"/>
+            <circle r="10" cx="39" cy="25" fill="#ffdb75"/>
+          </svg>
+          <h2>Ayçiçeği</h2>
+          <p class="period">Marmara · Nisan</p>
+          <ul>
+            <li>Ekimden önce toprak sıcaklığını ve nemini kontrol et. İlkbahar koşulları ekim tarihini değiştirebilir.</li>
+            <li>Çiçeklenme başında ve süt olum döneminde tarlanın su durumunu izle.</li>
+          </ul>
+          <a href="https://arastirma.tarimorman.gov.tr/ttae/Sayfalar/Detay.aspx?SayfaId=49" target="_blank" rel="noopener noreferrer">Enstitünün ayçiçeği rehberi ↗</a>
+        </article>
+        <article class="paper">
+          <svg viewBox="0 0 80 80" aria-hidden="true">
+            <path d="M35 73L43 18M38 52L20 29M39 43L60 27M35 66Q36 53 56 51Q52 66 35 66Z"/>
+            <defs><g id="flower" fill="#e4f3aa"><circle cy="-6" r="5"/><circle cy="6" r="5"/><circle cx="-6" r="5"/><circle cx="6" r="5"/></g></defs>
+            <use href="#flower" x="42" y="16"/><use href="#flower" x="19" y="28"/><use href="#flower" x="61" y="29"/>
+          </svg>
+          <h2>Kanola</h2>
+          <p class="period">Trakya · Eylül başı</p>
+          <ul>
+            <li>Kışlık kanola için su biriken yerleri ekimden önce belirle. Tarlanın drenajını kontrol et.</li>
+            <li>Çıkışı takip et. Bitkinin kışa rozet döneminde girmesi ve kök gelişimi önemlidir.</li>
+          </ul>
+          <a href="https://arastirma.tarimorman.gov.tr/ttae/Sayfalar/Detay.aspx?SayfaId=57" target="_blank" rel="noopener noreferrer">Enstitünün kanola rehberi ↗</a>
+        </article>
+      </div>
+      <p class="source">Bu özetler Trakya Tarımsal Araştırma Enstitüsü yayınlarına dayanır. Ekim tarihini çeşide, hava ve toprak koşullarına göre yerel uzmanla doğrula.</p>
+    </section>
+  </main>
+  <footer class="wrap">
+    <p>Deneme verileri yalnızca bu sayfada kullanılır. Hesabına aktarılmaz.</p>
+    <a href="/?uyelik=1">Kendi tarlan için üye ol <span aria-hidden="true">→</span></a>
+  </footer>
+</body>
+</html>

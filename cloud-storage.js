@@ -10,6 +10,7 @@
     "tarla360_scen_v1",
     "tarla360_costs_v1",
     "tarla360_season_data_v1",
+    "tarla360_tasks_v1",
     "tarla360_operations_v1"
   ];
   const DEFAULTS = {
@@ -19,6 +20,7 @@
     tarla360_scen_v1: [],
     tarla360_costs_v1: [],
     tarla360_season_data_v1: {},
+    tarla360_tasks_v1: [],
     tarla360_operations_v1: []
   };
   const clone = value => JSON.parse(JSON.stringify(value));

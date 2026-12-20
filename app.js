@@ -1,13 +1,5 @@
 
-const PRESETS=[
- {name:"Özel gübre",n:0,p:0,k:0},{name:"Üre (46-0-0)",n:46,p:0,k:0},
- {name:"Amonyum nitrat (33-0-0)",n:33,p:0,k:0},{name:"CAN (26-0-0)",n:26,p:0,k:0},
- {name:"Amonyum sülfat (21-0-0)",n:21,p:0,k:0},{name:"DAP (18-46-0)",n:18,p:46,k:0},
- {name:"MAP (12-61-0)",n:12,p:61,k:0},{name:"TSP (0-46-0)",n:0,p:46,k:0},
- {name:"15-15-15",n:15,p:15,k:15},{name:"20-20-0",n:20,p:20,k:0},
- {name:"20-20-20",n:20,p:20,k:20},{name:"13-24-12",n:13,p:24,k:12},
- {name:"Potasyum sülfat (0-0-50)",n:0,p:0,k:50},{name:"Potasyum nitrat (13-0-46)",n:13,p:0,k:46}
-];
+const PRESETS=EkinvyaNpk.PRESETS;
 const $=id=>document.getElementById(id);
 const num=v=>{const n=parseFloat(String(v??"").replace(",", "."));return Number.isFinite(n)?n:0};
 const fmt=v=>Number((Number(v)||0).toFixed(2)).toLocaleString("tr-TR",{maximumFractionDigits:2});
@@ -99,7 +91,7 @@ function showView(view){
  if((document.body.classList.contains("auth-pending")||document.body.classList.contains("auth-locked"))&&view!=="profile")return;
  document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id==="view-"+view));
  document.querySelectorAll("[data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===view));
- const labels={dashboard:"Ana Sayfa",weather:"Hava Durumu",cultivation:"Yetiştiricilik Rehberi",ai:"AI Asistan",profile:"Profil",npk:"NPK Hesap Makinesi",fields:"Parsellerim",parcelDetail:"Parsel Detayı",ndvi:"Sentinel‑2 NDVI",season:"Sezon Takibi",soil:"Toprak Analizleri",costs:"Maliyet Tablosu",farmers:"Çiftçi CRM",reports:"Raporlar"};
+ const labels={dashboard:"Bugün",weather:"Hava Durumu",cultivation:"Yetiştiricilik Rehberi",ai:"AI Asistan",profile:"Profil",npk:"NPK Hesap Makinesi",fields:"Tarlalarım",parcelDetail:"Parsel Detayı",ndvi:"Sentinel‑2 NDVI",season:"Sezon Takibi",soil:"Toprak Analizleri",costs:"Maliyet Tablosu",farmers:"Çiftçi CRM",reports:"Raporlar"};
  $("crumbTitle").textContent=labels[view]||"Genel Bakış";
  window.dispatchEvent(new CustomEvent("ekinvya:view-changed",{detail:{view}}));
  window.scrollTo({top:0,behavior:"smooth"});
@@ -119,7 +111,7 @@ document.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",(
  function setWeatherStatusPage(message){if(weatherStatusPage)weatherStatusPage.textContent=message}
  function weatherCodeInfo(code,isDay=true){const c=Number(code);if(c===0)return{label:"Açık",icon:isDay?"☀":"☾"};if(c===1)return{label:"Çoğunlukla açık",icon:"🌤"};if(c===2)return{label:"Parçalı bulutlu",icon:"⛅"};if(c===3)return{label:"Kapalı",icon:"☁"};if([45,48].includes(c))return{label:"Sisli",icon:"🌫"};if([51,53,55,56,57].includes(c))return{label:"Çisenti",icon:"🌦"};if([61,63,65,66,67,80,81,82].includes(c))return{label:"Yağmurlu",icon:"🌧"};if([71,73,75,77,85,86].includes(c))return{label:"Karlı",icon:"🌨"};if([95,96,99].includes(c))return{label:"Gök gürültülü",icon:"⛈"};return{label:"Değişken hava",icon:"🌤"}}
  function compassDirection(degrees){const dirs=["K","KD","D","GD","G","GB","B","KB"];return dirs[Math.round((Number(degrees)||0)/45)%8]}
- function renderHomeWeather(data,lat,lon){const c=data.current,d=data.daily,box=$("homeWeatherData"),info=weatherCodeInfo(c.weather_code,Boolean(c.is_day)),fmt=(v,digits=0)=>Number.isFinite(Number(v))?Number(v).toFixed(digits):"—";const now=new Date(c.time||Date.now());const updated=new Intl.DateTimeFormat("tr-TR",{hour:"2-digit",minute:"2-digit",timeZone:data.timezone||undefined}).format(now);const dateLabel=(value,offset)=>{const date=new Date(`${value}T12:00:00`);return offset===0?"Bugün":offset===1?"Yarın":new Intl.DateTimeFormat("tr-TR",{weekday:"short"}).format(date)};const weatherIcon=info.icon;box.innerHTML=`<div class="home-weather-current"><div class="home-weather-temp"><span class="home-weather-icon" aria-hidden="true">${weatherIcon}</span><div><strong>${fmt(c.temperature_2m)}°</strong><span class="home-weather-condition">${info.label} · ${fmt(c.wind_speed_10m)} km/sa rüzgâr</span></div></div><div class="home-weather-grid"><div class="home-weather-metric"><span>Hissedilen</span><strong>${fmt(c.apparent_temperature)}°C</strong></div><div class="home-weather-metric"><span>Nem</span><strong>%${fmt(c.relative_humidity_2m)}</strong></div><div class="home-weather-metric"><span>Rüzgâr yönü</span><strong>${compassDirection(c.wind_direction_10m)} · ${fmt(c.wind_speed_10m)} km/sa</strong></div><div class="home-weather-metric"><span>Anlık yağış</span><strong>${fmt(c.precipitation,1)} mm</strong></div></div></div><div class="home-weather-days" aria-label="5 günlük hava tahmini">${d.time.slice(0,5).map((day,i)=>{const dayInfo=weatherCodeInfo(d.weather_code[i]);return `<div class="home-weather-day"><strong>${dateLabel(day,i)} <span aria-hidden="true">${dayInfo.icon}</span></strong><span class="day-temps">${fmt(d.temperature_2m_min[i])}° <i style="color:#a9c0b0;font-style:normal;font-weight:400">—</i> ${fmt(d.temperature_2m_max[i])}°</span><span class="day-rain">☂ Yağış ihtimali %${fmt(d.precipitation_probability_max[i])}</span></div>`}).join("")}</div>`;setWeatherStatusHome(`Yakın konum · ${lat.toFixed(3)}, ${lon.toFixed(3)} · ${updated} itibarıyla güncellendi.`)}
+ function renderHomeWeather(data,lat,lon){const c=data.current,d=data.daily,box=$("homeWeatherData"),info=weatherCodeInfo(c.weather_code,Boolean(c.is_day)),fmt=(v,digits=0)=>Number.isFinite(Number(v))?Number(v).toFixed(digits):"—";const now=new Date(c.time||Date.now());const updated=new Intl.DateTimeFormat("tr-TR",{hour:"2-digit",minute:"2-digit",timeZone:data.timezone||undefined}).format(now);const dateLabel=(value,offset)=>{const date=new Date(`${value}T12:00:00`);return offset===0?"Bugün":offset===1?"Yarın":new Intl.DateTimeFormat("tr-TR",{weekday:"short"}).format(date)};const weatherIcon=info.icon;$("dayWeather").textContent=fmt(c.temperature_2m)+"° · "+info.label;box.innerHTML=`<div class="home-weather-current"><div class="home-weather-temp"><span class="home-weather-icon" aria-hidden="true">${weatherIcon}</span><div><strong>${fmt(c.temperature_2m)}°</strong><span class="home-weather-condition">${info.label} · ${fmt(c.wind_speed_10m)} km/sa rüzgâr</span></div></div><div class="home-weather-grid"><div class="home-weather-metric"><span>Hissedilen</span><strong>${fmt(c.apparent_temperature)}°C</strong></div><div class="home-weather-metric"><span>Nem</span><strong>%${fmt(c.relative_humidity_2m)}</strong></div><div class="home-weather-metric"><span>Rüzgâr yönü</span><strong>${compassDirection(c.wind_direction_10m)} · ${fmt(c.wind_speed_10m)} km/sa</strong></div><div class="home-weather-metric"><span>Anlık yağış</span><strong>${fmt(c.precipitation,1)} mm</strong></div></div></div><div class="home-weather-days" aria-label="5 günlük hava tahmini">${d.time.slice(0,5).map((day,i)=>{const dayInfo=weatherCodeInfo(d.weather_code[i]);return `<div class="home-weather-day"><strong>${dateLabel(day,i)} <span aria-hidden="true">${dayInfo.icon}</span></strong><span class="day-temps">${fmt(d.temperature_2m_min[i])}° <i style="color:#a9c0b0;font-style:normal;font-weight:400">—</i> ${fmt(d.temperature_2m_max[i])}°</span><span class="day-rain">☂ Yağış ihtimali %${fmt(d.precipitation_probability_max[i])}</span></div>`}).join("")}</div>`;setWeatherStatusHome(`Yakın konum · ${lat.toFixed(3)}, ${lon.toFixed(3)} · ${updated} itibarıyla güncellendi.`)}
  function renderDetailedWeather(data,lat,lon){
  const c=data.current,h=data.hourly,d=data.daily,report=$("weatherReport");
  const val=(value,digits=0)=>value===null||value===undefined||value===""||!Number.isFinite(Number(value))?"—":Number(value).toFixed(digits);
@@ -177,9 +169,9 @@ function fieldIsActive(field){
 }
 function renderFields(){
  const fields=getFields();
- $("statFields").textContent=fields.length;
- $("statFieldsHint").textContent=fields.length?"Hesabına kayıtlı parseller":"Henüz parsel eklenmedi";
- $("statArea").innerHTML=`${fmt(fields.reduce((s,f)=>s+num(f.area),0))} <small>da</small>`;
+
+
+
  $("fieldCountTag").textContent=fields.length;
  $("fieldCountStatus").textContent=`${fields.filter(fieldIsActive).length} aktif sezon · ${fields.filter(field=>!field.crop).length} ürün bekliyor`;
  $("sidebarParcelBadge").textContent=fields.length;
@@ -202,7 +194,7 @@ function renderFields(){
    const planting=field.plantingDate?new Date(`${field.plantingDate}T12:00:00`).toLocaleDateString("tr-TR"):"Ekim tarihi yok";
    return `<article class="field-card"><div class="field-card-body"><div class="field-card-head"><button class="field-card-map" type="button" data-field-action="focus" data-field-id="${fieldId}" aria-label="${escapeHtml(field.name)} sınırını haritada göster">${fieldPreview(field.geometry)}</button><div class="field-card-titlewrap"><button class="field-card-title" type="button" data-field-action="detail" data-field-id="${fieldId}">${escapeHtml(field.name)}</button><small>${location}</small><div class="field-card-badges"><span class="field-state-pill ${fieldIsActive(field)?"is-active":"is-pending"}">${fieldIsActive(field)?"Aktif sezon":"Sezon arşivi"}</span><span class="field-state-pill ${field.geometry?"is-ready":"is-pending"}">${field.geometry?"Uydu hazır":"Sınır bekliyor"}</span></div></div><span class="field-card-chevron" aria-hidden="true">›</span></div><div class="field-card-facts"><div><span>ÜRETİM ALANI</span><strong>${fmt(field.area)} da</strong><small>${fmt(num(field.area)/10,2)} ha</small></div><div><span>EKİLİ ÜRÜN</span><strong>${cropIcon} ${escapeHtml(field.crop||"Ürün seçilmedi")}</strong><small>${ndvi!==null&&Number.isFinite(ndvi)?`Gerçek son NDVI: ${ndvi.toFixed(3)}`:"NDVI analizi yapılmadı"}</small></div></div><div class="field-card-meta"><span>⌖ ${location}</span><span>${parcelRef}</span><span>Toprak: ${escapeHtml(field.soilType||"Belirtilmedi")}</span><span>${escapeHtml(field.farmingType||"Tarım türü belirtilmedi")}</span><span>${planting}</span><span>${field.season?`Sezon: ${escapeHtml(field.season)}`:"Sezon belirtilmedi"}</span></div>${field.notes?`<p class="field-card-note">${escapeHtml(field.notes)}</p>`:""}<div class="field-card-actions">${field.geometry?`<button class="secondary" type="button" data-field-action="ndvi" data-field-id="${fieldId}">NDVI analizi</button>`:`<button class="secondary" type="button" data-field-action="draw" data-field-id="${fieldId}">Sınır ekle</button>`}<button class="secondary" type="button" data-field-action="detail" data-field-id="${fieldId}">Parsel detayları</button><button class="secondary" type="button" data-field-action="cost" data-field-id="${fieldId}">Gider ekle</button><button class="secondary" type="button" data-field-action="npk" data-field-id="${fieldId}">NPK</button><button class="field-delete" type="button" data-field-action="delete" data-field-id="${fieldId}" aria-label="${escapeHtml(field.name)} tarlasını sil">Sil</button></div></div></article>`;
  };
- $("dashboardFields").innerHTML=fields.length?fields.slice(0,4).map(field=>`<div class="quickitem"><div class="quickicon" aria-hidden="true">${{"Buğday":"🌾","Arpa":"🌿","Kanola":"🌼","Ayçiçeği":"🌻","Mısır":"🌽"}[field.crop]||"🌱"}</div><div class="field-summary"><button class="field-focus" type="button" data-dashboard-field="${escapeHtml(field.id)}">${escapeHtml(field.name)} · ${fmt(field.area)} da</button><small>${[field.crop,field.location].filter(Boolean).map(escapeHtml).join(" · ")||"Ürün ve konum bilgisi eklenmemiş"}${field.geometry?" · Sınır kayıtlı":""}</small></div></div>`).join(""):`<div class="quickitem"><div class="quickicon">▧</div><div><strong>Henüz tarla eklenmedi</strong><small>“Tarla ekle” ile ilk parselini kaydet.</small></div></div>`;
+
  $("fieldsList").innerHTML=visible.length?visible.map(card).join(""):fields.length?`<div class="field-empty"><strong>Aramana uygun parsel yok</strong><span>Arama metnini veya ürün filtresini değiştirebilirsin.</span></div>`:`<div class="field-empty"><span class="field-empty-icon" aria-hidden="true">▧</span><strong>Henüz parsel eklenmemiş</strong><span>İlk tarlanı kaydettiğinde uydu sınırlarını ve analizlerini burada takip edebilirsin.</span><button class="primary" type="button" onclick="window.ekinvyaOpenTarlaHaritaStudyosu?.() || openFieldDialog()">＋ İlk parselini ekle</button></div>`;
 }
 $("fieldSearchInput").addEventListener("input",renderFields);
@@ -264,7 +256,7 @@ $("fieldsList").addEventListener("click",event=>{
  const id=button.dataset.fieldId,action=button.dataset.fieldAction;
  if(action==="focus")focusField(id);else if(action==="detail"){if(!window.ekinvyaShowParcelDetail?.(id))window.openParcelDetail?.(id)}else if(action==="draw")drawFieldBoundary(id);else if(action==="ndvi")showNdvi(id);else if(action==="npk")useFieldForNpk(id);else if(action==="cost")window.ekinvyaOpenFarmCostDialog?.(id);else if(action==="delete")deleteField(id);
 });
-$("dashboardFields").addEventListener("click",event=>{const button=event.target.closest("[data-dashboard-field]");if(button&&!window.ekinvyaShowParcelDetail?.(button.dataset.dashboardField))focusField(button.dataset.dashboardField)});
+
 $("fieldForm").addEventListener("submit",async e=>{
  e.preventDefault();
  const name=$("fieldName").value.trim(),area=num($("fieldArea").value);
@@ -382,9 +374,9 @@ function closeField(){curField=null;renderSeason()}
 function pickYear(seasonId){selYear=normalizeSeasonId(seasonId)||String(seasonId);$("siYear").value=selYear;renderSeason()}
 function delCost(id){const cost=getCosts().find(row=>String(row.id)===String(id)),previousOps=getOperations();if(setCosts(getCosts().filter(c=>String(c.id)!==String(id)))){if(cost&&!window.ekinvyaSyncCostLedgerChange(cost,true))setOperations(previousOps);renderSeason();window.ekinvyaRenderFarmCosts?.();renderFields()}}
 function renderSeason(){
- const fields=getFields(),current=defaultSeasonId(),currentYearCosts=getCosts().filter(cost=>recordSeasonId(cost)===current);
- $("statCost").textContent=money(currentYearCosts.reduce((s,c)=>s+num(c.amount),0));
- $("statCostHint").textContent=currentYearCosts.length?`${seasonLabel(current)} · ${currentYearCosts.length} kayıtlı gider`:`${seasonLabel(current)} için gider kaydı yok`;
+ const fields=getFields(),current=defaultSeasonId();
+
+
  if(curField&&!fields.some(f=>String(f.id)===String(curField)))curField=null;
  $("seasonList").hidden=!!curField;$("seasonDetail").hidden=!curField;
  if(!curField){
@@ -418,24 +410,25 @@ $("sdRows").addEventListener("click",event=>{const edit=event.target.closest("[d
 $("cCat").innerHTML=CATS.map(c=>`<option>${c}</option>`).join("");$("cDate").value=todayStr();
 $("opDate").value=todayStr();
 window.ekinvyaDeleteParcelData=async function(parcelId){
- const id=String(parcelId),previous={fields:getFields(),costs:getCosts(),operations:getOperations(),seasonData:getSeasonData(),curField};
+ const id=String(parcelId),previous={tasks:window.ekinvyaDay?.tasks()||[],fields:getFields(),costs:getCosts(),operations:getOperations(),seasonData:getSeasonData(),curField};
  const nextFields=previous.fields.filter(field=>String(field.id)!==id);
  const nextCosts=previous.costs.filter(cost=>String(cost.fieldId??cost.parcelId??cost.parcel_id)!==id);
  const nextOperations=previous.operations.filter(operation=>String(operation.fieldId??operation.parcelId??operation.parcel_id)!==id);
  const nextSeasonData=Object.fromEntries(Object.entries(previous.seasonData).filter(([key])=>!key.startsWith(`${id}_`)&&key!==id));
- const saved=[setFields(nextFields),setCosts(nextCosts),setOperations(nextOperations),setSeasonData(nextSeasonData)].every(Boolean);
- if(!saved){setFields(previous.fields);setCosts(previous.costs);setOperations(previous.operations);setSeasonData(previous.seasonData);throw new Error("Parsel verileri cihazda güncellenemedi. Yeniden deneyin.")}
+ const saved=[window.ekinvyaDay?.storeTasks(previous.tasks.filter(t=>String(t.fieldId)!==id))??true,setFields(nextFields),setCosts(nextCosts),setOperations(nextOperations),setSeasonData(nextSeasonData)].every(Boolean);
+ if(!saved){window.ekinvyaDay?.storeTasks(previous.tasks);setFields(previous.fields);setCosts(previous.costs);setOperations(previous.operations);setSeasonData(previous.seasonData);throw new Error("Parsel verileri cihazda güncellenemedi. Yeniden deneyin.")}
  if(String(curField)===id)curField=null;
  renderFields();renderSeason();
  try{
   await window.ekinvyaCloud?.flush();
  }catch(error){
-  setFields(previous.fields);setCosts(previous.costs);setOperations(previous.operations);setSeasonData(previous.seasonData);curField=previous.curField;renderFields();renderSeason();
+  window.ekinvyaDay?.storeTasks(previous.tasks);setFields(previous.fields);setCosts(previous.costs);setOperations(previous.operations);setSeasonData(previous.seasonData);curField=previous.curField;renderFields();renderSeason();
   try{await window.ekinvyaCloud?.flush()}catch{}
   throw new Error("Parsel buluta silinemedi; kayıt geri yüklendi. Bağlantıyı kontrol edip yeniden deneyin.");
  }
  return true;
 };
+let aiSessionVersion=0;
 const aiConversation=[];
 const aiDisplayMessages=[];
 let selectedAiImage=null;
@@ -477,13 +470,13 @@ function renderAiMessages(){
  if(!aiDisplayMessages.length){
   const welcome=document.createElement("div");welcome.className="ai-welcome";
   const mark=document.createElement("span");mark.className="ai-welcome-mark";mark.setAttribute("aria-hidden","true");mark.textContent="✦";
-  const title=document.createElement("h3");title.textContent="Üretimini birlikte değerlendirelim";
-  const copy=document.createElement("p");copy.textContent="Gerçek parsel ve sezon verilerinden yararlanabilirim. Soru gönderilmeden önce hangi verilerin paylaşılacağını aşağıdan seçebilirsin.";
+  const title=document.createElement("h3");title.textContent="Kayıtlarım hakkında sor";
+  const copy=document.createElement("p");copy.textContent="Hızlı bir soru seç veya harcamanı yaz. Giderler yalnızca onayınla kaydedilir.";
   const suggestions=document.createElement("div");suggestions.className="ai-suggestions";
-  [["Yaprak / saha fotoğrafı","Fotoğraf eklediysem görülebilir belirtileri değerlendir; eklemediysem önce bitkinin hangi açıdan fotoğraflanması gerektiğini söyle. Kesin teşhis koyma, olası nedenleri ve saha kontrollerini sırala."],["NDVI yorumu","Varsa seçili parselin son NDVI ölçümünü tarih ve ölçüm sınırlarıyla yorumla; tek başına verim veya hastalık sonucu çıkarma."],["Sulama ihtiyacı","Varsa seçili parsel için sulama kararını değerlendirmem için ürün, gelişme dönemi, son yağış ve eksik bilgileri sor; hava tahminini gerçek toprak nemi gibi sunma."],["Gübreleme planı","Varsa seçili parselin ürün ve sezon bilgisine göre gerekli toprak analizi ve bitki dönemi bilgilerini açıkla; analiz olmadan doz yazma."],["Haftalık işlerim","Parsellerime ve kayıtlı sezon bilgilerine göre bu hafta hangi işleri kontrol etmeliyim?"],["Maliyet özeti","Kayıtlı giderlerimi parsellerime göre özetle; eksik olabilecek maliyet kalemlerini sor."]].forEach(([label,prompt])=>{const button=document.createElement("button");button.type="button";button.className="ai-suggestion";button.dataset.aiPrompt=prompt;button.textContent=label;suggestions.append(button)});
+  [["Gider taslağı","Bugün buğday tarlama 3.000 liralık mazot harcadım."],["En çok harcadığım tarla","Bu yıl en çok hangi tarlaya para harcadım?"],["Sezon karşılaştırması","Geçen sezona göre maliyetim ne kadar arttı?"],["Buğday satış eşiği","Buğdayı kaç liradan satarsam masrafımı çıkarırım?"],["Uydu değişimi","Hangi tarlamda uydu görüntüsü değişti?"],["Haftalık işlerim","Bu hafta hangi işlerim var?"],["Yaprak / saha fotoğrafı","Fotoğraf eklediysem görülebilir belirtileri değerlendir; eklemediysem önce bitkinin hangi açıdan fotoğraflanması gerektiğini söyle. Kesin teşhis koyma, olası nedenleri ve saha kontrollerini sırala."],["NDVI yorumu","Varsa seçili parselin son NDVI ölçümünü tarih ve ölçüm sınırlarıyla yorumla; tek başına verim veya hastalık sonucu çıkarma."],["Sulama ihtiyacı","Varsa seçili parsel için sulama kararını değerlendirmem için ürün, gelişme dönemi, son yağış ve eksik bilgileri sor; hava tahminini gerçek toprak nemi gibi sunma."],["Gübreleme planı","Varsa seçili parselin ürün ve sezon bilgisine göre gerekli toprak analizi ve bitki dönemi bilgilerini açıkla; analiz olmadan doz yazma."]].forEach(([label,prompt])=>{const button=document.createElement("button");button.type="button";button.className="ai-suggestion";button.dataset.aiPrompt=prompt;button.textContent=label;suggestions.append(button)});
   welcome.append(mark,title,copy,suggestions);list.append(welcome);return;
  }
- aiDisplayMessages.forEach(message=>{const article=document.createElement("article");article.className=`ai-message ${message.role}${message.pending?" pending":""}`;const label=document.createElement("span");label.className="ai-message-label";label.textContent=message.role==="user"?"Sen":"Ekinvya AI";const bubble=document.createElement("div");bubble.className="ai-message-bubble";bubble.textContent=message.pending?"Gemini yanıt hazırlıyor…":message.content;if(message.pending){const dots=document.createElement("span");dots.className="ai-loading-dots";dots.setAttribute("aria-hidden","true");dots.innerHTML="<i></i><i></i><i></i>";bubble.prepend(dots)}article.append(label,bubble);list.append(article)});
+ aiDisplayMessages.forEach(message=>{const article=document.createElement("article");article.className=`ai-message ${message.role}${message.pending?" pending":""}`;const label=document.createElement("span");label.className="ai-message-label";label.textContent=message.role==="user"?"Sen":message.local?"Ekinvya · Kayıtların":"Ekinvya AI";const bubble=document.createElement("div");bubble.className="ai-message-bubble";bubble.textContent=message.pending?"Gemini yanıt hazırlıyor…":message.content;if(message.pending){const dots=document.createElement("span");dots.className="ai-loading-dots";dots.setAttribute("aria-hidden","true");dots.innerHTML="<i></i><i></i><i></i>";bubble.prepend(dots)}article.append(label,bubble);if(message.draft)window.ekinvyaDay?.draftCard(article,message.draft);list.append(article)});
  list.scrollTop=list.scrollHeight;
 }
 function formatGeminiModelName(model){const name=String(model||"").replace(/^gemini-/i,"").replace(/-/g," ").trim().split(/\s+/).filter(Boolean).map(part=>part[0].toUpperCase()+part.slice(1)).join(" ");return name?`Gemini ${name}`:"Gemini Flash"}
@@ -491,7 +484,10 @@ async function fetchAiWithTimeout(url,options){const controller=new AbortControl
 function setAiStatus(message,state="ready"){$("aiStatus").textContent=message;$("aiStatus").dataset.state=state}
 $("aiForm").addEventListener("submit",async event=>{
  event.preventDefault();const content=$("aiPrompt").value.trim()||(selectedAiImage?"Bu bitki veya yaprak fotoğrafında görülen belirtileri ihtiyatlı biçimde yorumla.":"");if(!content)return;
+ if($("aiSendButton").disabled)return;
  const selectedParcelId=$("aiParcelSelect").value;
+ if(!selectedAiImage && window.ekinvyaDay?.ask(content,selectedParcelId))return;
+ const sessionVersion=aiSessionVersion;
  const button=$("aiSendButton"),input=$("aiPrompt"),userMessage={role:"user",content},pendingMessage={role:"assistant",content:"Yanıt hazırlanıyor…",pending:true};
  aiDisplayMessages.push(userMessage,pendingMessage);renderAiMessages();setAiStatus("Gemini Flash modelleri deneniyor…","busy");button.disabled=true;input.disabled=true;$("aiParcelSelect").disabled=true;
  try{
@@ -500,11 +496,12 @@ $("aiForm").addEventListener("submit",async event=>{
   const messages=[...aiConversation.slice(-6),userMessage];
   const parcelContext=buildAiContext(selectedParcelId);
   const {response,result}=await fetchAiWithTimeout("/api/ai-assistant",{method:"POST",headers:{"Content-Type":"application/json","Authorization":`Bearer ${session.access_token}`},body:JSON.stringify({messages,parcelContext,image:selectedAiImage?{mimeType:selectedAiImage.mimeType,data:selectedAiImage.data}:null})});
+  if(sessionVersion!==aiSessionVersion)return;
   if(!response.ok)throw new Error(result.error||"AI yanıtı alınamadı.");
   const answer=String(result.answer||result.reply||"").trim();if(!answer)throw new Error("AI boş yanıt verdi. Yeniden dene.");
   const modelName=formatGeminiModelName(result.model);$("aiModelName").textContent=`${modelName} · Ücretsiz katman`;
-  aiConversation.push(userMessage,{role:"assistant",content:answer});aiDisplayMessages[aiDisplayMessages.length-1]={role:"assistant",content:answer};input.value="";$("aiCharacterCount").textContent="0 / 3000";clearAiImage();renderAiMessages();setAiStatus(`Yanıt hazır · ${modelName} · Saha koşullarını doğrula.`);
- }catch(error){aiDisplayMessages[aiDisplayMessages.length-1]={role:"assistant",content:"Yanıt alınamadı. Hata ayrıntısı aşağıda."};renderAiMessages();setAiStatus(error.message||"AI servisine ulaşılamadı.","error")}
+  aiConversation.push(userMessage,{role:"assistant",content:answer});Object.assign(pendingMessage,{pending:false,content:answer});input.value="";$("aiCharacterCount").textContent="0 / 3000";clearAiImage();renderAiMessages();setAiStatus(`Yanıt hazır · ${modelName} · Saha koşullarını doğrula.`);
+ }catch(error){if(sessionVersion!==aiSessionVersion)return;Object.assign(pendingMessage,{pending:false,content:"Yanıt alınamadı. Hata ayrıntısı aşağıda."});renderAiMessages();setAiStatus(error.message||"AI servisine ulaşılamadı.","error")}
  finally{button.disabled=false;input.disabled=false;$("aiParcelSelect").disabled=false;input.focus()}
 });
 $("aiPrompt").addEventListener("input",()=>{$("aiCharacterCount").textContent=`${$("aiPrompt").value.length} / 3000`});
@@ -540,7 +537,7 @@ function loadSeasonInfo(){
  const crop=d.crop||((fieldSeasonId(f)===seasonId)?f?.crop:"");
  if(crop&&[...$("siCrop").options].some(o=>o.value===crop))$("siCrop").value=crop;else $("siCrop").selectedIndex=0;
  $("siYear").value=seasonId;
- $("siHarvest").value=d.harvestKg??(d.yieldKgDa&&num(f?.area)?num(d.yieldKgDa)*num(f.area):"");
+ $("siHarvest").value=d.harvestKg??"";
 }
 function renderOperations(){
  if(!curField)return;

@@ -10,7 +10,7 @@ const requiredFiles = [
   "aydinlatma.html",
   "styles.css",
   "app.js",
-  "npk-input.js",
+  "npk-input.js", "deneme.html", "deneme.css", "deneme.js", "farm-insights.js", "assistant-expense.js", "today.js", "today.css",
   "season-ledger.js",
   "farm-costs.js",
   "field-map.js",
@@ -47,7 +47,7 @@ if (/<style(?:\s|>)/i.test(html) || /<script>([\s\S]*?)<\/script>/i.test(html)) 
 
 const syntax = spawnSync(process.execPath, ["--check", resolve(root, "app.js")], { encoding: "utf8" });
 if (syntax.status !== 0) throw new Error(syntax.stderr || "app.js sözdizimi kontrolü başarısız.");
-for (const file of ["npk-input.js", "auth.js", "supabase-config.js", "cloud-storage.js", "field-map.js", "parcel-detail.js", "season-ledger.js", "farm-costs.js", "api/ndvi.js", "api/ai-assistant.js", "api/satellite-map.js", "service-worker.js", "scripts/serve.mjs", "scripts/check-season-ledger.mjs", "scripts/check-project.mjs"]) {
+for (const file of ["today.js", "assistant-expense.js", "farm-insights.js", "deneme.js", "npk-input.js", "auth.js", "supabase-config.js", "cloud-storage.js", "field-map.js", "parcel-detail.js", "season-ledger.js", "farm-costs.js", "api/ndvi.js", "api/ai-assistant.js", "api/satellite-map.js", "service-worker.js", "scripts/serve.mjs", "scripts/check-season-ledger.mjs", "scripts/check-project.mjs"]) {
   const result = spawnSync(process.execPath, ["--check", resolve(root, file)], { encoding: "utf8" });
   if (result.status !== 0) throw new Error(result.stderr || `${file} sözdizimi kontrolü başarısız.`);
 }

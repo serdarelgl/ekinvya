@@ -477,6 +477,7 @@
     const field = selectedField();
     const prompt = $("parcelAiPrompt").value.trim();
     if (!field || !prompt) return;
+    if (!selectedPhoto && window.ekinvyaDay?.ask(prompt, field.id, true)) { $("parcelAiPrompt").value = ""; return; }
     const button = $("parcelAiSendButton");
     button.disabled = true;
     appendAiMessage("user", prompt);

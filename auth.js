@@ -68,6 +68,7 @@
   function setMode(nextMode) {
     mode = nextMode;
     const signup = mode === "signup";
+    $("authCardTitle").textContent = signup ? "Ekinvya’ya üye ol" : "Hesabına giriş yap";
     $("authNameField").hidden = !signup;
     $("authConfirmField").hidden = !signup;
     $("authNoticeField").hidden = !signup;
@@ -87,7 +88,19 @@
   // The login tab is the initial state. Apply it on page load so signup-only
   // required fields (especially the hidden privacy acknowledgment) cannot
   // block the first login submission.
-  setMode("login");
+  const entry = new URLSearchParams(location.search);
+  const showLogin = entry.has("giris") || entry.has("uyelik") || location.hash === "#authSection";
+  function toggleLogin(active) {
+    guestPanel.classList.toggle("visit-login", active);
+    $("publicIntro").hidden = active;
+    $("authSection").hidden = !active;
+  }
+  setMode(entry.has("uyelik") ? "signup" : "login");
+  toggleLogin(showLogin);
+  $("visitReturn").addEventListener("click", () => {
+    toggleLogin(false);
+    $("publicIntro").querySelector("button").focus();
+  });
 
   function showConfigurationState() {
     notice.hidden = false;
@@ -107,6 +120,7 @@
   let accountTransition = 0;
 
   function presentAccount(user) {
+    window.ekinvyaDay?.startSession(user.id);
     unlockApp();
     const name = user.user_metadata?.full_name || user.user_metadata?.name || "Ekinvya üyesi";
     $("authAccountName").textContent = name;
@@ -136,6 +150,7 @@
   function showGuest() {
     accountTransition++;
     window.ekinvyaCloud?.setSignedOut();
+    window.ekinvyaDay?.clearSession();
     lockApp();
     guestPanel.hidden = false;
     accountPanel.hidden = true;
@@ -146,6 +161,8 @@
     accountTransition++;
     guestPanel.hidden = false;
     accountPanel.hidden = true;
+    toggleLogin(true);
+    $("visitReturn").hidden = true;
     authForm.hidden = true;
     authTabs.hidden = true;
     recoveryForm.hidden = false;
@@ -181,7 +198,7 @@
           options: {
             data: {
               full_name: $("authName").value.trim(),
-              privacy_notice_version: "2026-12-20",
+              privacy_notice_version: "2026-12-20.2",
               privacy_notice_acknowledged_at: new Date().toISOString()
             },
             emailRedirectTo: `${location.origin}${location.pathname}`
@@ -271,7 +288,8 @@
     button.addEventListener("click", () => {
       setMode(button.dataset.authMode);
       if (button.hasAttribute("data-auth-scroll")) {
-        $("authSection").scrollIntoView({ behavior: "smooth", block: "center" });
+        toggleLogin(true);
+        (mode === "signup" ? $("authName") : $("authEmail")).focus();
       }
     });
   });

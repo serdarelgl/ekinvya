@@ -32,6 +32,14 @@ npm run dev
 
 Ardından `http://localhost:4173` adresini aç. `localhost`, tarayıcının GPS izni isteyebildiği güvenli bağlamlardan biridir. Uygulamayı telefonda kullanmak için HTTPS üzerinden yayınla.
 
+## Bugün, asistan ve ücretsiz deneme
+
+- Bugün paneli ve yerel iş takvimi today.js ile today.css dosyalarındadır. Manuel işler mevcut kullanıcı kaydında tarla360_tasks_v1 dizisi olarak saklanır. Yeni tablo gerekmez.
+- farm-insights.js kayıtlı gider, hasat, uydu ve iş sorularını cihazda yanıtlar. Yedi günlük dönem bugünden başlar. Yetersiz veriyle fiyat ve uydu değişimi hesaplanmaz.
+- assistant-expense.js yalnızca bir taslak üretir. Kaydı kişi formdan onayladığında farm-costs.js kaydeder. Konuşma tanıma tarayıcı desteğine bağlıdır.
+- /deneme.html#tarla, #npk ve #rehber oturum ve bulut verisine erişmez. Tanıtım görüntüleri kurgusal bir işletmenin kayıtlarıyla alınmıştır.
+- npm test komutu proje kontrolünü ve uygulama testlerini çalıştırır.
+
 ## Kontrol
 
 ```sh

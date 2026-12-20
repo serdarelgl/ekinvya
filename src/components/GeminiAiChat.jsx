@@ -118,7 +118,7 @@ export default function GeminiAiChat({ parcel, ndvi = null, weather = null }) {
   const messageEnd = useRef(null);
 
   useEffect(() => {
-    messageEnd.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    if (display.length) messageEnd.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [display, busy]);
 
   useEffect(() => () => {
@@ -150,6 +150,10 @@ export default function GeminiAiChat({ parcel, ndvi = null, weather = null }) {
     if (sendLock.current) return;
     const content = (suggestedText || draft).trim() || (image ? "Bu bitki veya yaprak fotoğrafında görülen belirtileri ihtiyatlı biçimde yorumla." : "");
     if (!content) return;
+    if (!image && window.ekinvyaDay?.ask(content, parcel.id, true)) {
+      setDraft("");
+      return;
+    }
     sendLock.current = true;
     setBusy(true);
     setStatus("Gemini Flash modelleri deneniyor…");

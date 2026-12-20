@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "node scripts/serve.mjs",
     "check": "node scripts/check-project.mjs",
-    "test": "npm run check && npm run test:season && node scripts/check-npk-input.mjs && node scripts/check-expense-entry.mjs",
+    "test": "npm run check && npm run test:season && node scripts/check-npk-input.mjs && node scripts/check-expense-entry.mjs && node scripts/check-farm-insights.mjs && node scripts/check-assistant-expense.mjs && node scripts/check-demo.mjs",
     "test:season": "node scripts/check-season-ledger.mjs",
     "build": "npm run build:css && npm run build:js",
     "build:css": "tailwindcss -c tailwind.config.cjs -i src/tarla-harita-study.css -o assets/tarla-harita-study.css --minify",
