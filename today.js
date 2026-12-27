@@ -51,6 +51,91 @@
   }
   const label = (m,id) => m.fields.find(f=>String(f.id)===String(id))?.name || "";
   const sprite = crop => ({"Buğday":"🌾","Arpa":"🌾","Ayçiçeği":"🌻","Kanola":"🌼","Mısır":"🌽"})[crop] || "🌱";
+
+  // Mevsimsel ve bölgesel (Trakya) otomatik görev öneri motoru
+  function getSeasonalSuggestions(m) {
+    const month = Number((m.today || "").slice(5, 7)) || (new Date().getMonth() + 1);
+    const existingKeys = new Set(
+      [...tasks(), ...m.tasks].map(t => `${t.fieldId || ""}|${(t.title || "").trim().toLowerCase()}`)
+    );
+    const suggestions = [];
+    const rules = [
+      // Kışlık Buğday / Arpa (Aralık - Ocak)
+      {
+        crops: ["Buğday", "Arpa"],
+        months: [12, 1],
+        items: [
+          { title: "Kışlık gelişim ve drenaj kontrolü", offsetDays: 3 },
+          { title: "Toprak analizi hatırlatması", offsetDays: 10 },
+          { title: "Üst gübreleme (üre) dönemi yaklaşımı", offsetDays: 25 }
+        ]
+      },
+      // Kışlık Buğday / Arpa (Şubat - Mart)
+      {
+        crops: ["Buğday", "Arpa"],
+        months: [2, 3],
+        items: [
+          { title: "Üst gübreleme (azot) zamanlamasını kontrol et", offsetDays: 4 },
+          { title: "Yabancı ot çıkışı ve saha kontrolü", offsetDays: 12 }
+        ]
+      },
+      // Kanola (Aralık - Şubat)
+      {
+        crops: ["Kanola"],
+        months: [12, 1, 2],
+        items: [
+          { title: "Rozet dönemi ve su birikintisi kontrolü", offsetDays: 5 }
+        ]
+      },
+      // Ayçiçeği (Kış / İlkbahar hazırlığı)
+      {
+        crops: ["Ayçiçeği"],
+        months: [12, 1, 2, 3],
+        items: [
+          { title: "Toprak işleme ve taban hazırlığı", offsetDays: 14 },
+          { title: "Tohum ve çeşit seçimi kontrolü", offsetDays: 21 }
+        ]
+      }
+    ];
+
+    const addDays = (iso, days) => {
+      const d = new Date(iso + "T12:00:00");
+      d.setDate(d.getDate() + days);
+      return d.toISOString().slice(0, 10);
+    };
+
+    for (const field of m.fields) {
+      if (!field.crop) continue;
+      for (const rule of rules) {
+        if (!rule.crops.includes(field.crop) || !rule.months.includes(month)) continue;
+        for (const item of rule.items) {
+          const key = `${field.id}|${item.title.toLowerCase()}`;
+          if (existingKeys.has(key)) continue;
+          existingKeys.add(key);
+          suggestions.push({
+            id: `sug-${field.id}-${item.title}`,
+            title: item.title,
+            fieldId: String(field.id),
+            fieldName: field.name,
+            crop: field.crop,
+            date: addDays(m.today, item.offsetDays),
+            suggested: true
+          });
+        }
+      }
+    }
+    return suggestions;
+  }
+
+  function suggestedTaskRow(t) {
+    const payload = esc(JSON.stringify({ title: t.title, fieldId: t.fieldId, date: t.date }));
+    return `<button type="button" class="day-task" data-add-suggested="${payload}" style="border-style:dashed;opacity:.92;" title="Takvime eklemek için tıkla">
+      <span class="day-date" style="background:#f0f7f2;color:#1f5e3e;"><b>${Number(t.date.slice(-2))}</b>${niceDay(t.date,{month:"short"})}</span>
+      <span><b>${esc(t.title)}</b><small>${esc(t.fieldName || "Genel")} · ${esc(t.crop)} · Önerilen görev</small></span>
+      <span style="font-size:.75rem;font-weight:600;color:#1f5e3e;white-space:nowrap;">+ Ekle</span>
+    </button>`;
+  }
+
   function fieldRow(f) {
     const crop = f.crop || "Ürün seçilmedi", sat = f.satellite;
     const cost = f.costCount ? (f.perDa == null ? fmt(f.cost)+" ₺" : fmt(f.perDa)+" ₺/da") : "";
@@ -82,7 +167,14 @@
     el("dayCost").textContent=fmt(m.total)+" ₺";
     el("dayFacts").textContent=m.fields.length+" tarla  ·  "+fmt(m.area)+" da  ·  "+m.costCount+" gider kaydı";
     el("dayFields").innerHTML=m.fields.slice(0,4).map(fieldRow).join("") || '<p class="day-empty">İlk tarlanı eklediğinde ürününü ve dekar maliyetini burada görebilirsin.</p>';
-    el("dayTasks").innerHTML=m.tasks.slice(0,3).map(taskRow).join("") || '<p class="day-empty">Yaklaşan iş yok. Bir saha kontrolü veya ekim tarihi planlayabilirsin.</p>';
+
+    const plannedHtml = m.tasks.slice(0,3).map(taskRow).join("");
+    const suggestions = getSeasonalSuggestions(m).slice(0, Math.max(2, 4 - m.tasks.slice(0,3).length));
+    const suggestedHtml = suggestions.length
+      ? '<p style="margin:10px 0 4px;font-size:.78rem;color:#5b6b62;font-weight:600;">Mevsimsel öneriler (tek tıkla ekle)</p>' + suggestions.map(suggestedTaskRow).join("")
+      : "";
+
+    el("dayTasks").innerHTML = (plannedHtml + suggestedHtml) || '<p class="day-empty">Yaklaşan iş yok. Bir saha kontrolü veya ekim tarihi planlayabilirsin.</p>';
   }
   function pop(title,html) {
     el("dayDialogTitle").textContent=title;
@@ -102,9 +194,11 @@
   }
   function calendar() {
     const m=model();
+    const suggestions = getSeasonalSuggestions(m);
     const history=tasks().filter(t=>t.done||t.date<m.today).sort((a,b)=>b.date.localeCompare(a.date)).map(t=>taskRow({...t,source:"manual",fieldName:label(m,t.fieldId)}));
     pop("İş takvimi",'<button class="day-primary" data-day="task">＋ İş ekle</button><p>Bekleyen işler</p>'+
       (m.tasks.map(taskRow).join("")||"<small>Yaklaşan iş yok.</small>")+
+      (suggestions.length?"<p>Mevsimsel öneriler</p>"+suggestions.map(suggestedTaskRow).join(""):"")+
       (history.length?"<p>Geçmiş ve tamamlanan işler</p>"+history.join(""):""));
   }
   function taskForm() {
@@ -186,7 +280,7 @@
   document.addEventListener("click",event=>{
     const b=event.target.closest("button");
     if(!b)return;
-    const {menu:key,day,field,toggleTask,shot}=b.dataset;
+    const {menu:key,day,field,toggleTask,addSuggested,shot}=b.dataset;
     if(shot){
       document.querySelectorAll("[data-shot]").forEach(node=>node.setAttribute("aria-pressed",String(node===b)));
       el("visitShot").src=el("visitZoom").href="./assets/ekinvya-"+shot+".jpg";
@@ -195,6 +289,18 @@
     }
     if(locked())return;
     if(key)return menu(key);
+    if(addSuggested){
+      try {
+        const item = JSON.parse(addSuggested);
+        if(storeTasks([...tasks(), { title: item.title, fieldId: item.fieldId, date: item.date, id: crypto.randomUUID(), done: false }])){
+          if(dialog.open) calendar();
+          toast("Önerilen görev iş takvimine eklendi.");
+        }
+      } catch {
+        toast("Görev eklenemedi.");
+      }
+      return;
+    }
     if(field){
       dialog.close();
       showView("fields");
