@@ -54,7 +54,6 @@ function Legend({ index, obs, meta, mode, raster }) {
 
 function Timeline({ index, series, meta, day, choose }) {
   const scroll = useRef(null);
-  // The picker keeps the entire six-month history. Center the chart on older selections too.
   const start = Math.max(0, Math.min(day - 5, series.length - 12));
   const rows = series.slice(start, start + 12).reverse();
   const point = i => [100 * (i + 0.5) / rows.length, 90 - position(rows[i].avg, meta) * 80];
@@ -117,7 +116,7 @@ function Summary({ obs, prev, index, meta, goBack, loading, geometry }) {
     <div className="sat-rule"/>
     {!obs.ok ? <div className="sat-alert">
       <CloudOff size={26}/><h4>{obs.avg == null ? index + " ölçümü yok" : "Görüntü yetersiz"}</h4>
-      <p>{obs.coverage == null ? "Kapsamı hesaplamak için tarla alanı gerekiyor." : obs.n + " geçerli piksel var."} Bu dönem için tarla geneli dağılım ve değişim gösterilmiyor.</p>
+      <p>{obs.coverage == null ? "Kapsamı hesaplamak için tarla alanı gerekiyor." : obs.n + " geçerli piksel var."} Bulutluluk veya parselin dar/uzun şekli nedeniyle bu dönemde yeterli piksel yakalanamadı.</p>
       {prev && <button type="button" onClick={goBack}><ChevronLeft size={17}/>Son yeterli görüntüye dön</button>}
     </div> : obs.parts ? <>
       <h4>Ölçülen alanın dağılımı</h4>
@@ -143,16 +142,36 @@ export default function SatellitePanel({ parcel, area, crop, series, day, select
     delete window.ekinvyaPendingSatellite;
     document.getElementById("parcelSatellitePanel")?.scrollIntoView({ block: "start" });
   }, [parcel.id]);
+
+  // İlk açılışta seçili en son dönem bulutlu/yetersiz ise otomatik olarak en son yeterli görüntüye atla
+  const autoJumpedForParcel = useRef(null);
+  useEffect(() => {
+    if (!series.length) return;
+    if (autoJumpedForParcel.current === String(parcel.id)) return;
+    if (series[day] && !series[day].ok) {
+      const usableIndex = previousUsable(series, day);
+      if (usableIndex !== -1) {
+        autoJumpedForParcel.current = String(parcel.id);
+        selectPeriod(series[usableIndex].key);
+      } else {
+        autoJumpedForParcel.current = String(parcel.id);
+      }
+    } else if (series[day]?.ok) {
+      autoJumpedForParcel.current = String(parcel.id);
+    }
+  }, [parcel.id, series, day, selectPeriod]);
+
   const [large, setLarge] = useState(false);
   const mapDialog = useRef(null);
   const expandButton = useRef(null);
   const help = useRef(null);
   const obs = series[day], prior = obs ? previousUsable(series, day) : -1;
+  const latestIsCloudy = series.length > 0 && !series[0].ok && day > 0 && obs?.ok;
   const choose = i => selectPeriod(series[i].key);
   const datePicker = <PeriodPicker series={series} day={day} choose={choose}/>;
   const planting = parcel.plantingDate || parcel.planting_date;
   const age = planting && obs ? (Date.parse(obs.from) - Date.parse(planting)) / 86400000 : null;
-  // Switch the same map into the browser's top layer without re-creating Leaflet.
+
   function toggleMap() {
     const el = mapDialog.current;
     el.close();
@@ -179,6 +198,7 @@ export default function SatellitePanel({ parcel, area, crop, series, day, select
         className={"sat-mapcard sat-card" + (large ? " sat-big" : "")} aria-label="Uydu haritası">
         {large && <div className="sat-bighead sat-spread"><h3>{index} · {parcel.name}</h3>{datePicker}</div>}
         {obs && !obs.ok && <div className="sat-quality" role="status"><CloudOff size={17}/>{obs.avg == null ? index + " ölçümü yok" : "Görüntü yetersiz · " + coverageText(obs)}</div>}
+        {latestIsCloudy && <div className="sat-note" role="status"><Info size={16}/><span>Son dönem bulutlu olduğu için {obs.label} tarihli son yeterli görüntü gösteriliyor.</span></div>}
         <div className="sat-controls sat-spread">
           <div className="sat-modes" role="group" aria-label="Harita görünümü">
             {[["combined","Birlikte",Layers],["satellite","Uydu",Satellite],["index",index,Grid2x2]].map(([key,name,Icon]) =>
@@ -216,4 +236,3 @@ export default function SatellitePanel({ parcel, area, crop, series, day, select
     </dialog>
   </section>;
 }
-
