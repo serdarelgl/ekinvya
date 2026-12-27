@@ -417,5 +417,33 @@
     el("aiForm").addEventListener("submit",stopDictation,true);
   }
   window.ekinvyaDay={ask,draftCard,render,tasks,storeTasks,startSession,clearSession};
+  async function loadWeatherStrip() {
+    const strip = el("dayWeatherStrip");
+    if (!strip || locked() || !navigator.onLine) return;
+    const fields = model().fields;
+    let lat = null, lon = null;
+    for (const f of fields) {
+      const fLat = Number(f.latitude ?? f.lat), fLon = Number(f.longitude ?? f.lon ?? f.lng);
+      if (Number.isFinite(fLat) && Number.isFinite(fLon) && fLat !== 0) { lat = fLat; lon = fLon; break; }
+    }
+    if (lat == null || lon == null) return;
+    try {
+      const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,wind_speed_10m,precipitation`);
+      if (!res.ok) return;
+      const data = await res.json();
+      const cur = data?.current;
+      if (!cur) return;
+      const temp = Math.round(cur.temperature_2m);
+      const wind = Math.round(cur.wind_speed_10m);
+      const rain = Number(cur.precipitation || 0);
+      const sprayOk = wind <= 15 && rain === 0;
+      const statusText = sprayOk ? "İlaçlamaya uygun" : (rain > 0 ? "Yağışlı · ilaçlama uygun değil" : "Rüzgârlı · ilaçlamaya uygun değil");
+      strip.textContent = `${rain > 0 ? "🌧" : "☁"} ${temp}°C · Rüzgâr ${wind} km/s · ${statusText}`;
+      strip.hidden = false;
+      const btn = el("dayWeather");
+      if (btn) btn.textContent = `${temp}°C · ${wind} km/s`;
+    } catch {}
+  }
+  loadWeatherStrip();
   render();
 })();
