@@ -15,11 +15,13 @@ function normalizeParcel(row = {}) {
 
   const ring = geometry?.type === "Polygon" ? geometry.coordinates?.[0] : null;
   const coordinates = Array.isArray(ring)
-    ? ring.slice(0, ring.length > 1 && String(ring[0]) === String(ring.at(-1)) ? -1 : ring.length)
-      .map(point => [Number(point[1]), Number(point[0])])
+    ? ring
+        .slice(0, ring.length > 1 && String(ring[0]) === String(ring.at(-1)) ? -1 : ring.length)
+        .map(point => [Number(point[1]), Number(point[0])])
     : Array.isArray(row.coordinates) && row.coordinates.length && Array.isArray(row.coordinates[0])
       ? row.coordinates
       : [];
+
   const center = row.center && Number.isFinite(Number(row.center.lat)) && Number.isFinite(Number(row.center.lng))
     ? { lat: Number(row.center.lat), lng: Number(row.center.lng) }
     : Number.isFinite(Number(row.center_lat ?? row.latitude)) && Number.isFinite(Number(row.center_lng ?? row.longitude))
@@ -58,10 +60,21 @@ function ParsellerimApp() {
   const source = useRef("legacy");
   const request = useRef(0);
 
+  // Mükerrer eski Parsel Envanteri bloğunu kalıcı olarak gizle
   useLayoutEffect(() => {
     const fallback = document.getElementById("legacyParcelInventory");
-    if (fallback) fallback.hidden = true;
-    return () => { if (fallback) fallback.hidden = false; };
+    if (fallback) {
+      fallback.hidden = true;
+      fallback.setAttribute("aria-hidden", "true");
+      fallback.style.display = "none";
+    }
+    return () => {
+      if (fallback) {
+        fallback.hidden = false;
+        fallback.removeAttribute("aria-hidden");
+        fallback.style.display = "";
+      }
+    };
   }, []);
 
   const refreshForUser = useCallback(async userId => {
@@ -71,6 +84,7 @@ function ParsellerimApp() {
       const cloud = window.ekinvyaCloud;
       if (cloud?.loadForUser && !cloud.isReadyFor(userId)) await cloud.loadForUser(userId);
       if (currentRequest !== request.current) return;
+
       const client = window.ekinvyaSupabaseClient;
       if (!client) throw new Error("Supabase oturumu bulunamadı.");
 
@@ -82,9 +96,11 @@ function ParsellerimApp() {
       } else {
         source.current = "legacy";
         setParcels((window.ekinvyaGetFields?.() || []).map(normalizeParcel));
-        setDataNotice(error?.code === "PGRST205"
-          ? "Parseller, Ekinvya hesabının bulut kayıtlarından gösteriliyor."
-          : "Parseller, hesabınla eşitlenen kayıtlar üzerinden gösteriliyor.");
+        setDataNotice(
+          error?.code === "PGRST205"
+            ? "Parseller, Ekinvya hesabının bulut kayıtlarından gösteriliyor."
+            : ""
+        );
       }
     } catch (error) {
       if (currentRequest !== request.current) return;
@@ -100,6 +116,7 @@ function ParsellerimApp() {
   useEffect(() => {
     const client = window.ekinvyaSupabaseClient;
     let alive = true;
+
     const syncSession = session => {
       if (!alive) return;
       if (!session?.user?.id) {
@@ -116,15 +133,20 @@ function ParsellerimApp() {
     const authSubscription = client?.auth?.onAuthStateChange((_event, session) => {
       window.setTimeout(() => syncSession(session), 0);
     }).data?.subscription;
-    client?.auth?.getSession().then(({ data }) => syncSession(data?.session)).catch(() => syncSession(null));
+
+    client?.auth?.getSession()
+      .then(({ data }) => syncSession(data?.session))
+      .catch(() => syncSession(null));
 
     const onFieldsUpdated = () => {
       const fields = (window.ekinvyaGetFields?.() || []).map(normalizeParcel);
-      setParcels(current => source.current === "table" ? mergeParcels(current, fields) : fields);
+      setParcels(current => (source.current === "table" ? mergeParcels(current, fields) : fields));
     };
+
     const onViewChanged = () => {
       setSelectedParcelId(null);
     };
+
     window.addEventListener("ekinvya:fields-updated", onFieldsUpdated);
     window.addEventListener("ekinvya:view-changed", onViewChanged);
     return () => {
@@ -138,32 +160,43 @@ function ParsellerimApp() {
 
   useEffect(() => {
     window.ekinvyaOpenSatellite = id => {
-      const field = parcels.find(p => String(p.id) === String(id))
-        || (window.ekinvyaGetFields?.() || []).map(normalizeParcel).find(p => String(p.id) === String(id));
+      const field =
+        parcels.find(p => String(p.id) === String(id)) ||
+        (window.ekinvyaGetFields?.() || []).map(normalizeParcel).find(p => String(p.id) === String(id));
       if (!field) return false;
-      if (!document.getElementById("view-fields")?.classList.contains("active")) window.showView?.("fields");
+      if (!document.getElementById("view-fields")?.classList.contains("active")) {
+        window.showView?.("fields");
+      }
       window.ekinvyaPendingSatellite = String(field.id);
       window.ekinvyaShowParcelDetail(field);
       return true;
     };
+
     window.ekinvyaShowParcelDetail = parcelOrId => {
-      const field = parcelOrId && typeof parcelOrId === "object"
-        ? normalizeParcel(parcelOrId)
-        : parcels.find(parcel => String(parcel.id) === String(parcelOrId))
-          || (window.ekinvyaGetFields?.() || []).map(normalizeParcel).find(parcel => String(parcel.id) === String(parcelOrId));
+      const field =
+        parcelOrId && typeof parcelOrId === "object"
+          ? normalizeParcel(parcelOrId)
+          : parcels.find(parcel => String(parcel.id) === String(parcelOrId)) ||
+            (window.ekinvyaGetFields?.() || []).map(normalizeParcel).find(parcel => String(parcel.id) === String(parcelOrId));
       if (!field) return false;
       window.ekinvyaSelectedParcelId = String(field.id);
       window.ekinvyaSelectedParcelData = field;
       setSelectedParcelId(String(field.id));
       return true;
     };
-    return () => { delete window.ekinvyaShowParcelDetail; delete window.ekinvyaOpenSatellite; };
+
+    return () => {
+      delete window.ekinvyaShowParcelDetail;
+      delete window.ekinvyaOpenSatellite;
+    };
   }, [parcels]);
 
   useEffect(() => {
     window.ekinvyaGetParcels = () => parcels;
     window.dispatchEvent(new CustomEvent("ekinvya:parcels-updated"));
-    return () => { delete window.ekinvyaGetParcels; };
+    return () => {
+      delete window.ekinvyaGetParcels;
+    };
   }, [parcels]);
 
   const openCreateModal = () => {
@@ -180,7 +213,9 @@ function ParsellerimApp() {
 
     const cloud = window.ekinvyaCloud;
     if (cloud?.loadForUser && !cloud.isReadyFor(user.id)) await cloud.loadForUser(user.id);
-    if (!cloud?.isReadyFor(user.id)) throw new Error("Hesap verileri bulutla eşitleniyor. Birkaç saniye sonra yeniden dene.");
+    if (!cloud?.isReadyFor(user.id)) {
+      throw new Error("Hesap verileri bulutla eşitleniyor. Birkaç saniye sonra yeniden dene.");
+    }
 
     if (source.current === "table") {
       const { data: deleted, error: deleteError } = await client
@@ -205,10 +240,23 @@ function ParsellerimApp() {
   }, []);
 
   const selectedParcel = parcels.find(parcel => String(parcel.id) === String(selectedParcelId));
-  if (selectedParcel) return <ParselDetay parcel={selectedParcel} onBack={() => setSelectedParcelId(null)} onDelete={deleteParcel} />;
+  if (selectedParcel) {
+    return (
+      <ParselDetay
+        parcel={selectedParcel}
+        onBack={() => setSelectedParcelId(null)}
+        onDelete={deleteParcel}
+      />
+    );
+  }
+
   return (
     <>
-      {dataNotice && <p className="mb-3 text-xs text-slate-500" role="status">{dataNotice}</p>}
+      {dataNotice && (
+        <p className="mb-3 text-xs text-slate-500" role="status">
+          {dataNotice}
+        </p>
+      )}
       <Parsellerim
         parcels={parcels}
         loading={loading}
@@ -224,7 +272,9 @@ function ParsellerimApp() {
 }
 
 function polygonGeometry(selection) {
-  if (selection.type !== "polygon" || !Array.isArray(selection.coordinates) || selection.coordinates.length < 3) return null;
+  if (selection.type !== "polygon" || !Array.isArray(selection.coordinates) || selection.coordinates.length < 3) {
+    return null;
+  }
   const ring = selection.coordinates
     .filter(point => Array.isArray(point) && Number.isFinite(Number(point[0])) && Number.isFinite(Number(point[1])))
     .map(([lat, lng]) => [Number(lng), Number(lat)]);
@@ -258,9 +308,10 @@ function TarlaHaritaStudyosuController() {
           return true;
         }
         const ring = polygon?.[0] || [];
-        const openRing = ring.length > 1 && ring[0][0] === ring.at(-1)[0] && ring[0][1] === ring.at(-1)[1]
-          ? ring.slice(0, -1)
-          : ring;
+        const openRing =
+          ring.length > 1 && ring[0][0] === ring.at(-1)[0] && ring[0][1] === ring.at(-1)[1]
+            ? ring.slice(0, -1)
+            : ring;
         setContext({
           mode,
           fieldId: String(field.id),
@@ -269,20 +320,30 @@ function TarlaHaritaStudyosuController() {
         });
         return true;
       }
+
       const geometry = initialGeometry || window.ekinvyaFieldMap?.getDraftGeometry?.();
       const polygon = geometry?.type === "Polygon" ? geometry.coordinates : null;
       const ring = polygon?.[0] || [];
-      const openRing = ring.length > 1 && ring[0][0] === ring.at(-1)[0] && ring[0][1] === ring.at(-1)[1]
-        ? ring.slice(0, -1)
-        : ring;
+      const openRing =
+        ring.length > 1 && ring[0][0] === ring.at(-1)[0] && ring[0][1] === ring.at(-1)[1]
+          ? ring.slice(0, -1)
+          : ring;
       const center = window.ekinvyaFieldMap?.getSelectedPoint?.();
-      setContext({ mode: "new", fieldId: null, initialPoints: openRing.map(([lng, lat]) => ({ lat: Number(lat), lng: Number(lng) })), initialCenter: center ? [center.lat, center.lng] : [40.978, 27.511] });
+      setContext({
+        mode: "new",
+        fieldId: null,
+        initialPoints: openRing.map(([lng, lat]) => ({ lat: Number(lat), lng: Number(lng) })),
+        initialCenter: center ? [center.lat, center.lng] : [40.978, 27.511],
+      });
       return true;
     };
-    return () => { delete window.ekinvyaOpenTarlaHaritaStudyosu; };
+    return () => {
+      delete window.ekinvyaOpenTarlaHaritaStudyosu;
+    };
   }, []);
 
   const close = () => setContext(null);
+
   const confirm = async selection => {
     const center = selection.center;
     if (!center || !Number.isFinite(Number(center.lat)) || !Number.isFinite(Number(center.lng))) {
@@ -297,9 +358,11 @@ function TarlaHaritaStudyosuController() {
       else window.ekinvyaFieldMap?.setDraftPoint(center);
       setCenterInputs(center);
       if (geometry) window.showFieldBoundarySummary?.(true, Number(selection.areaDecare));
-      window.toast?.(geometry
-        ? "Alan, sınır ve koordinatlar parsel formuna aktarıldı. Bilgileri tamamlayıp kaydet."
-        : "Konum koordinatları forma aktarıldı. Alanı parsel formunda girip kaydet.");
+      window.toast?.(
+        geometry
+          ? "Alan, sınır ve koordinatlar parsel formuna aktarıldı. Bilgileri tamamlayıp kaydet."
+          : "Konum koordinatları forma aktarıldı. Alanı parsel formunda girip kaydet."
+      );
       return;
     }
 
