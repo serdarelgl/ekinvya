@@ -60,7 +60,6 @@
     );
     const suggestions = [];
     const rules = [
-      // Kışlık Buğday / Arpa (Aralık - Ocak)
       {
         crops: ["Buğday", "Arpa"],
         months: [12, 1],
@@ -70,7 +69,6 @@
           { title: "Üst gübreleme (üre) dönemi yaklaşımı", offsetDays: 25 }
         ]
       },
-      // Kışlık Buğday / Arpa (Şubat - Mart)
       {
         crops: ["Buğday", "Arpa"],
         months: [2, 3],
@@ -79,7 +77,6 @@
           { title: "Yabancı ot çıkışı ve saha kontrolü", offsetDays: 12 }
         ]
       },
-      // Kanola (Aralık - Şubat)
       {
         crops: ["Kanola"],
         months: [12, 1, 2],
@@ -87,7 +84,6 @@
           { title: "Rozet dönemi ve su birikintisi kontrolü", offsetDays: 5 }
         ]
       },
-      // Ayçiçeği (Kış / İlkbahar hazırlığı)
       {
         crops: ["Ayçiçeği"],
         months: [12, 1, 2, 3],
@@ -141,8 +137,10 @@
     const cost = f.costCount ? (f.perDa == null ? fmt(f.cost)+" ₺" : fmt(f.perDa)+" ₺/da") : "";
     const status = f.planned ? "Ekim planlandı" : cost || "Gider girilmedi";
     const hint = sat.status==="low" ? "Uydu görüntüsü yetersiz" : sat.label;
-    const detail = f.planned ? niceDay(f.plantingDate,{day:"numeric",month:"long",year:"numeric"})+(cost?" · "+cost:"") :
-      f.costCount ? fmt(f.cost)+" ₺ gider" : "Bu sezon";
+    const be = f.breakEven ? " · " + f.breakEven.label : "";
+    const detail = f.planned
+      ? niceDay(f.plantingDate,{day:"numeric",month:"long",year:"numeric"})+(cost?" · "+cost:"")
+      : f.costCount ? fmt(f.cost)+" ₺ gider" + be : "Bu sezon";
     return `<button class="day-field" data-field="${esc(f.id)}" type="button">
       <span class="day-crop" aria-hidden="true">${sprite(crop)}</span>
       <span class="day-field-name"><b>${esc(crop)}</b><small>${esc(f.name)} · ${fmt(f.area)} da</small></span>
