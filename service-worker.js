@@ -1,4 +1,4 @@
-const CACHE_NAME = "ekinvya-shell-v24";
+const CACHE_NAME = "ekinvya-shell-v25";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -62,8 +62,8 @@ self.addEventListener("fetch", event => {
       }
       return response;
     } catch {
-      return await caches.match(request)
-        || (request.mode === "navigate" ? await caches.match("./index.html") : Response.error());
+      return (await caches.match(request, { ignoreSearch: true }))
+        || (request.mode === "navigate" ? await caches.match("./index.html", { ignoreSearch: true }) : Response.error());
     }
   })());
 });
