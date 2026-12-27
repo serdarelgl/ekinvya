@@ -439,6 +439,7 @@
       const sprayOk = wind <= 15 && rain === 0;
       const statusText = sprayOk ? "İlaçlamaya uygun" : (rain > 0 ? "Yağışlı · ilaçlama uygun değil" : "Rüzgârlı · ilaçlamaya uygun değil");
       strip.textContent = `${rain > 0 ? "🌧" : "☁"} ${temp}°C · Rüzgâr ${wind} km/s · ${statusText}`;
+      strip.style.display = "flex";
       strip.hidden = false;
       const btn = el("dayWeather");
       if (btn) btn.textContent = `${temp}°C · ${wind} km/s`;
