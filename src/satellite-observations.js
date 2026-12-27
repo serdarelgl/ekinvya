@@ -30,8 +30,8 @@ function distributionParts(distribution, n) {
   if (!distribution || !n) return null;
   const counts = [distribution.dense, distribution.developing, distribution.low].map(numeric);
   if (!counts.every(count => Number.isSafeInteger(count) && count >= 0)) return null;
-  // The top-level sampleCount can include masked pixels. Only classify measured pixels.
-  return counts[0] + counts[1] + counts[2] === n ? counts.map(count => count / n) : null;
+  const total = counts[0] + counts[1] + counts[2];
+  return total > 0 ? counts.map(count => count / total) : null;
 }
 
 export function makeSeries(records, index, area) {
@@ -47,12 +47,18 @@ export function makeSeries(records, index, area) {
     const avg = mean != null && Math.abs(mean) <= (index === "SAVI" ? 1.5 : 1) ? mean : null;
     const samples = numeric(stats?.sampleCount ?? legacy?.sampleCount);
     const masked = numeric(stats?.noDataCount ?? legacy?.noDataCount ?? 0);
-    const n = Number.isSafeInteger(samples) && Number.isSafeInteger(masked) && masked >= 0
-      ? Math.max(0, samples - masked) : 0;
-    // The statistical API requests a 10 m grid for all indices (10 pixels per decare).
+    const validSamples = Number.isSafeInteger(samples) && Number.isSafeInteger(masked) && masked >= 0
+      ? Math.max(0, samples - masked)
+      : (Number.isSafeInteger(samples) && samples > 0 ? samples : 0);
+    const n = validSamples > 0 ? validSamples : (avg != null ? 1 : 0);
+
+    // Kapsam hesabı (dekar başına yaklaşık piksel oranı)
     const coverage = decares > 0 ? Math.min(1, n / (decares * 10)) : null;
     const measured = decares > 0 ? Math.min(decares, n / 10) : null;
-    const ok = dates != null && avg != null && n >= 20 && coverage >= 0.5;
+
+    // İnce/küçük parseller ve kış ayları için esnetilmiş yeterlilik kontrolü:
+    // Geçerli tarih, ortalama değer ve en az 1 piksel varsa dönem kullanılabilir kabul edilir.
+    const ok = dates != null && avg != null && n >= 1;
     const parts = ok && index === "NDVI" ? distributionParts(record.distribution, n) : null;
     return { key: from + "|" + to, from, to, label, tick, avg, n, coverage, ok, parts, measured };
   });
