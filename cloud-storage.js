@@ -52,6 +52,12 @@
     }
   }
 
+  function isNetworkError(error) {
+    if (!navigator.onLine) return true;
+    const msg = String(error?.message || error || "");
+    return /failed to fetch|networkerror|load failed|timeout|err_internet_disconnected/i.test(msg);
+  }
+
   function emptyPayload() {
     return Object.fromEntries(DATA_KEYS.map(key => [key, clone(DEFAULTS[key])]));
   }
@@ -154,6 +160,11 @@
   }
 
   function reportError(error) {
+    if (isNetworkError(error)) {
+      localStorage.setItem(PENDING_KEY, "1");
+      setStatus("Çevrimdışı · İnternet gelince eşitlenecek", "pending");
+      return;
+    }
     const message = String(error?.message || error?.details || error || "");
     const missingTable = /ekinvya_user_data|schema cache|does not exist/i.test(message) || error?.code === "PGRST205";
     setStatus(missingTable ? "Bulut tablosu kurulumu gerekiyor" : "Bulut eşitlemesi başarısız", "error");
@@ -174,6 +185,21 @@
 
     activeUserId = userId;
     readyUserId = null;
+
+    if (!navigator.onLine) {
+      const localOwner = localStorage.getItem(OWNER_KEY);
+      if (!localOwner || localOwner === userId) {
+        readyUserId = userId;
+        window.ekinvyaRefreshData?.();
+        const hasPending = localStorage.getItem(PENDING_KEY) === "1";
+        setStatus(
+          hasPending ? "Çevrimdışı · Bekleyen kayıtlar var" : "Çevrimdışı · Yerel kayıtlar açık",
+          "pending"
+        );
+      }
+      return;
+    }
+
     setStatus("Bulut kayıtları yükleniyor…", "syncing");
     const task = (async () => {
       const localOwner = localStorage.getItem(OWNER_KEY);
@@ -225,6 +251,12 @@
 
   async function flush() {
     if (!activeUserId || readyUserId !== activeUserId) return;
+    if (!navigator.onLine) {
+      pendingSave = true;
+      localStorage.setItem(PENDING_KEY, "1");
+      setStatus("Çevrimdışı · İnternet gelince eşitlenecek", "pending");
+      return;
+    }
     if (inFlightSave) {
       pendingSave = true;
       return inFlightSave;
@@ -256,6 +288,10 @@
     pendingSave = true;
     localStorage.setItem(PENDING_KEY, "1");
     if (readyUserId !== activeUserId) return;
+    if (!navigator.onLine) {
+      setStatus("Çevrimdışı kaydedildi · İnternet gelince eşitlenecek", "pending");
+      return;
+    }
     setStatus("Buluta kaydediliyor…", "syncing");
     window.clearTimeout(saveTimer);
     saveTimer = window.setTimeout(() => flush().catch(() => {}), 500);
@@ -277,10 +313,25 @@
     setSignedOut,
     reportError,
     setStatus,
-    isReadyFor: userId => readyUserId === userId
+    isReadyFor: userId => readyUserId === userId,
+    hasPending: () => localStorage.getItem(PENDING_KEY) === "1"
   };
+
   window.addEventListener("online", () => {
-    if (activeUserId && localStorage.getItem(PENDING_KEY) === "1" && readyUserId === activeUserId) scheduleSave();
+    if (activeUserId && localStorage.getItem(PENDING_KEY) === "1" && readyUserId === activeUserId) {
+      setStatus("Bağlantı kuruldu · Eşitleniyor…", "syncing");
+      scheduleSave();
+    } else if (activeUserId && readyUserId === activeUserId) {
+      setStatus("Bulutla eşitlendi", "success");
+    }
+  });
+
+  window.addEventListener("offline", () => {
+    if (!activeUserId) return;
+    const hasPending = localStorage.getItem(PENDING_KEY) === "1";
+    setStatus(
+      hasPending ? "Çevrimdışı · İnternet gelince eşitlenecek" : "Çevrimdışı · Kayıtlar cihazda tutuluyor",
+      "pending"
+    );
   });
 })();
-
