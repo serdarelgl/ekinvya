@@ -81,12 +81,18 @@ function evaluatePixel(sample) {
   const ndre = safeRatio(sample.B8A - sample.B05, sample.B8A + sample.B05);
   const savi = 1.5 * safeRatio(sample.B08 - sample.B04, sample.B08 + sample.B04 + 0.5);
   const bsi = safeRatio((sample.B11 + sample.B04) - (sample.B08 + sample.B02), (sample.B11 + sample.B04) + (sample.B08 + sample.B02));
-  const clear = sample.dataMask === 1 && ![0, 1, 3, 8, 9, 10, 11].includes(sample.SCL);
+  // Kış ve ince parseller için esnetilmiş SCL filtresi:
+  // Yalnızca geçersiz (0, 1) ve orta/yoğun bulut (8, 9) elenir.
+  // Gölge (3), ince sirüs (10) ve kar/buz (11) tamamen dışlanmaz.
+  const clear = sample.dataMask === 1 && ![0, 1, 8, 9].includes(sample.SCL);
   const masks = [ndvi, ndwi, ndre, savi, bsi].map(value => clear && Number.isFinite(value) ? 1 : 0);
   return {
-    ndvi: [Number.isFinite(ndvi) ? ndvi : 0], ndwi: [Number.isFinite(ndwi) ? ndwi : 0],
-    ndre: [Number.isFinite(ndre) ? ndre : 0], savi: [Number.isFinite(savi) ? savi : 0],
-    bsi: [Number.isFinite(bsi) ? bsi : 0], dataMask: masks
+    ndvi: [Number.isFinite(ndvi) ? ndvi : 0],
+    ndwi: [Number.isFinite(ndwi) ? ndwi : 0],
+    ndre: [Number.isFinite(ndre) ? ndre : 0],
+    savi: [Number.isFinite(savi) ? savi : 0],
+    bsi: [Number.isFinite(bsi) ? bsi : 0],
+    dataMask: masks
   };
 }`;
 
@@ -127,16 +133,17 @@ export default async function handler(req, res) {
   try {
     const accessToken = await getAccessToken();
     const request = {
-        input: {
+      input: {
         bounds: { geometry, properties: { crs: CRS84 } },
-        data: [{ type: "sentinel-2-l2a", dataFilter: { maxCloudCoverage: 80, mosaickingOrder: "leastCC" } }]
+        data: [{ type: "sentinel-2-l2a", dataFilter: { maxCloudCoverage: 95, mosaickingOrder: "leastCC" } }]
       },
       aggregation: {
         timeRange: { from: `${from}T00:00:00Z`, to: `${to}T23:59:59Z` },
         aggregationInterval: { of: "P10D" },
         evalscript,
-        resx: 10,
-        resy: 10
+        // Dar/şerit parsellerde daha fazla piksel yakalamak için 5m örnekleme
+        resx: 5,
+        resy: 5
       },
       calculations: {
         ndvi: { histograms: { NDVI: { nBins: 110, lowEdge: -1.1, highEdge: 1.1 } } }
@@ -150,7 +157,6 @@ export default async function handler(req, res) {
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok || (data.status && data.status !== "OK")) {
-      // Keep provider diagnostics in server logs without exposing access tokens or parcel geometry.
       console.error("Copernicus Statistical API response:", JSON.stringify({
         httpStatus: response.status,
         requestId: response.headers.get("x-request-id") || response.headers.get("x-correlation-id") || undefined,
@@ -165,7 +171,14 @@ export default async function handler(req, res) {
       for (const [index, output] of Object.entries(bandNames)) {
         const stats = item.outputs?.[output]?.bands?.[index]?.stats || item.outputs?.[output]?.bands?.B0?.stats;
         if (stats && Number.isFinite(stats.mean) && stats.sampleCount) {
-          indices[index] = { mean: stats.mean, min: stats.min, max: stats.max, standardDeviation: stats.stDev, sampleCount: stats.sampleCount, noDataCount: stats.noDataCount || 0 };
+          indices[index] = {
+            mean: stats.mean,
+            min: stats.min,
+            max: stats.max,
+            standardDeviation: stats.stDev,
+            sampleCount: stats.sampleCount,
+            noDataCount: stats.noDataCount || 0
+          };
         }
       }
       const ndvi = indices.NDVI;
@@ -190,7 +203,12 @@ export default async function handler(req, res) {
         noDataCount: ndvi.noDataCount, indices, distribution
       }];
     });
-    return respond(res, 200, { source: "Sentinel-2 L2A", resolutionMeters: { NDVI: 10, NDWI: 10, NDRE: 20, SAVI: 10, BSI: 20 }, interval: "10 gün", observations });
+    return respond(res, 200, {
+      source: "Sentinel-2 L2A",
+      resolutionMeters: { NDVI: 10, NDWI: 10, NDRE: 20, SAVI: 10, BSI: 20 },
+      interval: "10 gün",
+      observations
+    });
   } catch (error) {
     console.error("Copernicus Sentinel-2 NDVI request failed:", error);
     return respond(res, 502, { error: "Sentinel‑2 servisi şu anda yanıt vermedi. Biraz sonra yeniden dene." });
