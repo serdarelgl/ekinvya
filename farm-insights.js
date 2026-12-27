@@ -22,7 +22,42 @@
     return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   }
 
-  // Sentinel-2 NDVI uses 10 m pixels. Apply the same coverage floor as the parcel view.
+  // Referans tahmin fiyatları (₺/kg) - yalnızca henüz hasat girilmemişken yaklaşık başa baş göstergesi için
+  const REF_PRICES = {
+    bugday: 10.5,
+    arpa: 9.0,
+    aycicegi: 22.0,
+    kanola: 21.0,
+    misir: 9.5
+  };
+
+  function calcBreakEven(crop, totalCost, otherIncome, perDa, harvestKg) {
+    const netCost = Math.max(0, totalCost - otherIncome);
+    if (netCost <= 0) return null;
+
+    if (harvestKg > 0) {
+      const pricePerKg = Math.ceil((netCost / harvestKg) * 100 - 1e-8) / 100;
+      return {
+        type: "actual",
+        pricePerKg,
+        label: `Başa baş: ${fmt(pricePerKg, 2)} ₺/kg`
+      };
+    }
+
+    const refPrice = REF_PRICES[normal(crop)];
+    if (perDa > 0 && refPrice) {
+      const minYieldPerDa = Math.ceil(perDa / refPrice);
+      return {
+        type: "estimate",
+        refPrice,
+        minYieldPerDa,
+        label: `~${fmt(refPrice, 1)} ₺/kg'dan en az ~${fmt(minYieldPerDa, 0)} kg/da`
+      };
+    }
+    return null;
+  }
+
+  // satellite-observations.js ile eşitlenmiş NDVI yeterlilik kontrolü
   function satellite(field, today) {
     let history = field.ndviHistory ?? field.ndvi_history;
     if (typeof history === "string") {
@@ -39,10 +74,11 @@
         const value = Number(raw);
         const samples = number(ndvi?.sampleCount ?? record.sampleCount);
         const masked = number(ndvi?.noDataCount ?? record.noDataCount);
-        const valid = Math.max(0, samples - Math.max(0, masked));
-        const coverage = area > 0 ? Math.min(1, valid / (area * 10)) : null;
+        const validSamples = Math.max(0, samples - Math.max(0, masked));
         const measured = raw != null && String(raw).trim() && Number.isFinite(value) && Math.abs(value) <= 1;
-        const reliable = Boolean(measured && valid >= 20 && coverage >= 0.5);
+        const valid = validSamples > 0 ? validSamples : (measured ? 1 : 0);
+        const coverage = area > 0 ? Math.min(1, valid / (area * 10)) : null;
+        const reliable = Boolean(measured && valid >= 1);
         records.push({ date, end, value: measured ? value : null, valid, coverage, reliable });
       }
     }
@@ -54,21 +90,17 @@
     };
     const result = { ...latest, delta: null };
     if (!latest.reliable) {
-      const reason = latest.value == null ? "NDVI değeri geçersiz."
-        : latest.coverage == null ? "Parsel alanı eksik."
-        : fmt(latest.valid) + " geçerli piksel, tahmini kapsam %" + fmt(latest.coverage * 100, 1) + ".";
       return { ...result, status: "low", label: "Ölçüm kalitesi düşük",
-        detail: displayDay(latest.date) + " · " + reason + " Yeni ölçüm gerekli." };
+        detail: displayDay(latest.date) + " · NDVI değeri geçersiz." };
     }
-    // Repeated queries may contain the same period or overlapping ten-day windows.
     const previous = records.find(row => row.reliable && row.date < latest.date && row.end <= latest.date);
     const last = displayDay(latest.date) + " · NDVI " + fmt(latest.value, 3);
-    if (!previous) return { ...result, status: "single", label: "Tek uygun ölçüm",
+    if (!previous) return { ...result, status: "single", label: "NDVI " + fmt(latest.value, 2),
       detail: last + ". Karşılaştırma için ikinci bir uygun dönem gerekli." };
     const delta = Number((latest.value - previous.value).toFixed(3));
     return {
       ...result, status: "ok", previousDate: previous.date, previousValue: previous.value, delta,
-      label: delta === 0 ? "NDVI aynı" : "NDVI " + (delta > 0 ? "+" : "") + fmt(delta, 3),
+      label: "NDVI " + fmt(latest.value, 2) + (delta === 0 ? "" : " (" + (delta > 0 ? "+" : "") + fmt(delta, 2) + ")"),
       detail: displayDay(previous.date) + " · NDVI " + fmt(previous.value, 3) + " → " + last
     };
   }
@@ -107,7 +139,6 @@
     const previousSeasonId = (start - 1) + "/" + start;
     fields = rows(fields);
     operations = rows(operations);
-    // Use the same ledger as the cost screen. Linked operation expenses are already in costs.
     const dated = record => ({ ...record, seasonId: ledger.recordSeasonId(record, fields, date) });
     const expenses = rows(costs).map(dated);
     const actual = operations.filter(op => dayOf(op.date) <= today
@@ -128,16 +159,17 @@
       const planned = plantingDate > today;
       const active = ledger.fieldSeasonId(field);
       const crop = details.crop || (!active || active === seasonId || planned ? field.crop : "") || "";
-      // A legacy yield estimate alone does not prove how much was harvested.
       const harvested = number(details.harvestKg) > 0 || parcelOps.some(op => op.seasonId === seasonId
         && /hasat/i.test(op.type) && number(op.qty) > 0 && ["kg toplam", "kg/da"].includes(op.unit));
+      const harvestKg = harvested && !planned ? summary.harvestKg : 0;
+      const otherIncome = summary.strawIncome + summary.supportIncome + summary.otherIncome;
       return {
         id: field.id, name: field.name || "Parsel", crop, area: summary.area, plantingDate, planned,
         cost: summary.totalCost, perDa: summary.costPerDa, costCount: summary.costCount,
         previousCost: previous.reduce((n, row) => n + number(row.amount), 0), previousCostCount: previous.length,
         yearCost: calendar.reduce((n, row) => n + number(row.amount), 0), yearCostCount: calendar.length,
-        harvestKg: harvested && !planned ? summary.harvestKg : 0,
-        otherIncome: summary.strawIncome + summary.supportIncome + summary.otherIncome,
+        harvestKg, otherIncome,
+        breakEven: calcBreakEven(crop, summary.totalCost, otherIncome, summary.costPerDa, harvestKg),
         satellite: satellite(field, today)
       };
     });
